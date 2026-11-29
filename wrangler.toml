@@ -1,7 +1,7 @@
-name = "beemax"
+name = "https-github-com-maxorion1-beemax"
 main = "apps/worker/src/index.ts"
 compatibility_date = "2026-10-26"
-account_id = "cfbebee3f0343be6fb2ed557bd4da8a1"
+account_id = "99960cd7f2ea8da54f2a37fa3d8beda3"
 
 [vars]
 ENV = "production"
