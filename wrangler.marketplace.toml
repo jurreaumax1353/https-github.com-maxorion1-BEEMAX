@@ -12,10 +12,6 @@ run_worker_first = ["/api/*"]
 [vars]
 MARKETPLACE_ORIGIN = "https://marketplace.maxjurrreau1350.workers.dev"
 
-[[services]]
-binding = "CUSTOMER_IDENTITY"
-service = "customer-identity"
-
 [[d1_databases]]
 binding = "DB"
 database_name = "portal-os1-production1-db"
