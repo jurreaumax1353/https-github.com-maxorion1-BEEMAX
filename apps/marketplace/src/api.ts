@@ -1,5 +1,3 @@
-const DEFAULT_API_BASE = "https://market-place.maxgamesfactoryv3-1.workers.dev";
-
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -18,22 +16,18 @@ export async function request<T>(
   headers.set("Accept", "application/json");
   if (options.body) headers.set("Content-Type", "application/json");
 
-  const configuredBase = (import.meta.env.VITE_API_BASE ?? "").trim();
-  const apiBase = (configuredBase || DEFAULT_API_BASE).replace(/\/+$/, "");
-  const url = path.startsWith("http") ? path : `${apiBase}${path}`;
+  const url = path.startsWith("http") ? path : path;
   let response: Response;
   try {
     response = await fetch(url, {
       ...options,
       headers,
-      // Cross-host cookies are needed by account flows. Browsers may restrict
-      // these cookies; production sign-in should use the documented same-origin route.
-      credentials: "include",
+      credentials: "same-origin",
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ApiError(
-      `Could not reach the Marketplace API at ${apiBase}. Check the deployed Worker URL and Pages VITE_API_BASE setting.`,
+      "Could not reach the Marketplace API on this site. Check that the Marketplace Worker deployment is available.",
       0,
     );
   }
@@ -54,7 +48,7 @@ export async function request<T>(
     }
     if (response.status === 403) {
       message =
-        "Marketplace request was blocked. Confirm the Pages hostname matches MARKETPLACE_ORIGIN in the Marketplace Worker configuration.";
+        "Marketplace request was blocked. Confirm MARKETPLACE_ORIGIN in the Worker config matches this site's origin.";
     }
     throw new ApiError(message, response.status);
   }
