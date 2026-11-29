@@ -19,7 +19,7 @@ MAX_PROCESS_HEAP_BYTES = 2097152 # 2MB Hard Cap
 [[d1_databases]]
 binding = "DB"
 database_name = "portal-os1-production1-db"
-database_id = "73b4f0ee-5eb1-4ccd-9b50-1ec9ab39532b"
+database_id = "485a8af4-9c9e-40ef-b6e5-1bafd21c328d"
 migrations_dir = "apps/worker/d1/migrations"
 
 [durable_objects]
