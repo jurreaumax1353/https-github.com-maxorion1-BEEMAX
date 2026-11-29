@@ -14,7 +14,7 @@ Connect this repository to a **Worker** deployment in the Cloudflare dashboard a
 
 Use `wrangler.marketplace.toml` as the deployment config. The Worker name is `marketplace`, matching the Cloudflare Workers Build project. Do not select the Portal's `wrangler.toml`, and do not configure this as a Pages project. Commit/push changes to GitHub to trigger builds and deployments.
 
-The Worker config sets `MARKETPLACE_ORIGIN` to `https://marketplace.maxgamesfactoryv3-1.workers.dev`. If Cloudflare displays a different workers.dev hostname, change this value to that exact origin and redeploy. Keep API and storefront on the same origin for customer session cookies.
+The Worker config sets `MARKETPLACE_ORIGIN` to `https://marketplace.maxjurrreau1350.workers.dev`. If Cloudflare displays a different workers.dev hostname, change this value to that exact origin and redeploy. Keep API and storefront on the same origin for customer session cookies.
 
 ## Check before deploying
 
