@@ -14,7 +14,26 @@ Connect this repository to a **Worker** deployment in the Cloudflare dashboard a
 
 Use `wrangler.marketplace.toml` as the deployment config. The Worker name is `marketplace`, matching the Cloudflare Workers Build project. Do not select the Portal's `wrangler.toml`, and do not configure this as a Pages project. Commit/push changes to GitHub to trigger builds and deployments.
 
-The Worker config sets `MARKETPLACE_ORIGIN` to `https://marketplace.maxjurrreau1350.workers.dev`. If Cloudflare displays a different workers.dev hostname, change this value to that exact origin and redeploy. Keep API and storefront on the same origin for customer session cookies.
+## Customer sign-in provider
+
+The Marketplace Worker has a service binding named `CUSTOMER_IDENTITY` to the separate `customer-identity` Worker. It implements `/start` and `/exchange` using OpenID Connect authorization-code flow with PKCE (S256), validates the provider's RS256 ID-token signature, issuer, audience, expiry and nonce, and only accepts the configured Marketplace callback.
+
+Before deploying, replace `OIDC_ISSUER` and `OIDC_CLIENT_ID` in `wrangler.customer-identity.toml` with your provider values. Register this exact callback URL with the provider:
+
+`https://marketplace.maxjurrreau1350.workers.dev/account`
+
+Set the client secret securely, deploy the identity Worker first, and then deploy the Marketplace Worker with its service binding:
+
+```sh
+npx wrangler secret put OIDC_CLIENT_SECRET --config wrangler.customer-identity.toml
+npx wrangler deploy --config wrangler.customer-identity.toml
+npm ci && npm run build:marketplace
+npx wrangler deploy --config wrangler.marketplace.toml
+```
+
+The repository intentionally does not contain provider credentials. Sign-in remains unavailable until a real OIDC issuer, client ID and secret are configured. Do not deploy the placeholder issuer/client ID.
+
+The Worker config sets `MARKETPLACE_ORIGIN` to `https://marketplace.maxjurrreau1350.workers.dev`. If Cloudflare displays a different workers.dev hostname, change this value in both Wrangler configs to that exact origin and redeploy. Keep API and storefront on the same origin for customer session cookies.
 
 ## Check before deploying
 
