@@ -1,5 +1,6 @@
 import type { ProviderPolicyResolver } from "./policy.js";
 import type { ProviderRegistry, ProviderRequest, RoutedGenerateResult, ProviderTask } from "./registry.js";
+import type { AIProvider } from "./provider.js";
 
 /** Policy-driven adapter selection with explicit ordered fallbacks. */
 export class ProviderRouter {
@@ -7,6 +8,13 @@ export class ProviderRouter {
 
   getProvider(task: ProviderTask): string {
     return this.policies.resolve(task).preferredProvider;
+  }
+
+  resolve(task: ProviderTask): AIProvider {
+    const preferred = this.getProvider(task);
+    const provider = this.registry.get(preferred);
+    if (!provider) throw new Error(`Provider not registered: ${preferred}`);
+    return provider;
   }
 
   async generate(input: ProviderRequest): Promise<RoutedGenerateResult> {

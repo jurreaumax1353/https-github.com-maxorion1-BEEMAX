@@ -6,6 +6,7 @@ export * from "./memory-graph/index.js";
 export * from "./context/index.js";
 export * from "./evidence/index.js";
 export * from "./retrieval/index.js";
+export * from "./embeddings/index.js";
 export * from "./reasoning/index.js";
 export * from "./runtime/index.js";
 export * from "./orchestration/index.js";
