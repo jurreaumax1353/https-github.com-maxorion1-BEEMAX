@@ -1,10 +1,12 @@
+import type { PortalTarget } from "./types";
+
 export interface PortalRoute {
-  key: string;
+  key: PortalTarget;
   path: string;
   title: string;
 }
 
-export const PortalRegistry: Record<string, PortalRoute> = {
+export const PortalRegistry = {
   dashboard: { key: "dashboard", path: "/portal", title: "Dashboard" },
   bemax: { key: "bemax", path: "/portal/bemax", title: "BEEMAX Console" },
   marketplace: { key: "marketplace", path: "/portal/marketplace", title: "Marketplace" },
@@ -17,4 +19,4 @@ export const PortalRegistry: Record<string, PortalRoute> = {
   institute: { key: "institute", path: "/portal/institute", title: "Institute" },
   portfolio: { key: "portfolio", path: "/portal/portfolio", title: "Portfolio" },
   "max-sim": { key: "max-sim", path: "/portal/max-sim", title: "MAX-SIM scenarios" },
-};
+} as const satisfies Record<PortalTarget, PortalRoute>;
