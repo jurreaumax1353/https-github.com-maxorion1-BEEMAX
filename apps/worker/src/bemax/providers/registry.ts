@@ -1,6 +1,6 @@
 import type { AIProvider, GenerateInput, GenerateResult } from "./provider.js";
 
-export type ProviderTask = "chat" | "planning" | "summary" | "retrieval";
+export type ProviderTask = "chat" | "reasoning" | "planning" | "summary" | "retrieval" | "simulation";
 
 export interface ProviderPolicy {
   task: ProviderTask;

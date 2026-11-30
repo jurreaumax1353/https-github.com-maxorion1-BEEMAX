@@ -1,61 +1,45 @@
+import type { ApprovalRepository, ToolApproval } from "./approval-repository.js";
+import { D1ApprovalRepository } from "./approval-repository.js";
 import type { ApprovalState, StoredToolExecutionRequest, ToolExecutionRequest } from "./types.js";
 
-interface ApprovalRow {
-  id: string;
-  tool_id: string;
-  user_id: string;
-  input_json: string;
-  requires_approval: number;
-  status: ApprovalState;
-  approved_by: string | null;
-}
-
-/** Durable D1-backed approval store. Decisions are immutable once recorded. */
+/** Approval service facade. Pass a D1 binding or an alternative repository implementation. */
 export class ApprovalService {
-  constructor(private readonly db: D1Database) {}
+  private readonly repository: ApprovalRepository;
+
+  constructor(repository: ApprovalRepository | D1Database) {
+    this.repository = typeof (repository as D1Database).prepare === "function"
+      ? new D1ApprovalRepository(repository as D1Database)
+      : repository as ApprovalRepository;
+  }
 
   async create(request: ToolExecutionRequest): Promise<StoredToolExecutionRequest> {
     if (!request.userId.trim() || !request.toolId.trim()) throw new Error("Tool and user IDs are required");
     const id = request.id.trim() || crypto.randomUUID();
     if (id.length > 120) throw new Error("Invalid tool execution request ID");
-    const state: ApprovalState = request.requiresApproval ? "pending" : "approved";
-    await this.db.prepare(
-      "INSERT INTO bemax_tool_approvals (id, tool_id, user_id, input_json, requires_approval, status, approved_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    ).bind(id, request.toolId, request.userId, JSON.stringify(request.input), request.requiresApproval ? 1 : 0,
-      state, request.requiresApproval ? null : request.userId, new Date().toISOString(), new Date().toISOString()).run();
-    return { ...request, id, approvalState: state, approvedBy: request.requiresApproval ? undefined : request.userId };
+    const now = new Date().toISOString();
+    const approval: ToolApproval = {
+      ...request,
+      id,
+      approvalState: request.requiresApproval ? "pending" : "approved",
+      approvedBy: request.requiresApproval ? undefined : request.userId,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await this.repository.create(approval);
+    return approval;
   }
 
-  async get(id: string, userId?: string): Promise<StoredToolExecutionRequest | null> {
-    const query = userId
-      ? this.db.prepare("SELECT id, tool_id, user_id, input_json, requires_approval, status, approved_by FROM bemax_tool_approvals WHERE id = ? AND user_id = ?")
-        .bind(id, userId)
-      : this.db.prepare("SELECT id, tool_id, user_id, input_json, requires_approval, status, approved_by FROM bemax_tool_approvals WHERE id = ?").bind(id);
-    const row = await query.first<ApprovalRow>();
-    if (!row) return null;
-    return { id: row.id, toolId: row.tool_id, userId: row.user_id, input: JSON.parse(row.input_json),
-      requiresApproval: row.requires_approval === 1, approvalState: row.status, approvedBy: row.approved_by ?? undefined };
+  get(id: string, userId?: string): Promise<ToolApproval | null> {
+    if (!userId) return this.repository.get(id);
+    return this.repository.get(id).then((approval) => approval?.userId === userId ? approval : null);
   }
 
-  async approve(id: string, reviewerId: string): Promise<boolean> {
-    if (!reviewerId.trim()) throw new Error("Reviewer identity is required");
-    const result = await this.db.prepare(
-      "UPDATE bemax_tool_approvals SET status = 'approved', approved_by = ?, updated_at = ? WHERE id = ? AND status = 'pending'",
-    ).bind(reviewerId, new Date().toISOString(), id).run();
-    return result.meta.changes === 1;
-  }
-
-  async reject(id: string, reviewerId: string): Promise<boolean> {
-    if (!reviewerId.trim()) throw new Error("Reviewer identity is required");
-    const result = await this.db.prepare(
-      "UPDATE bemax_tool_approvals SET status = 'rejected', approved_by = ?, updated_at = ? WHERE id = ? AND status = 'pending'",
-    ).bind(reviewerId, new Date().toISOString(), id).run();
-    return result.meta.changes === 1;
-  }
+  approve(id: string, reviewerId: string): Promise<void> { return this.repository.approve(id, reviewerId); }
+  reject(id: string, reviewerId: string): Promise<void> { return this.repository.reject(id, reviewerId); }
 
   async isApproved(requestId: string): Promise<boolean> {
-    const row = await this.db.prepare("SELECT status FROM bemax_tool_approvals WHERE id = ?")
-      .bind(requestId).first<{ status: ApprovalState }>();
-    return row?.status === "approved";
+    return (await this.repository.get(requestId))?.approvalState === "approved";
   }
 }
+
+export type { ApprovalState };

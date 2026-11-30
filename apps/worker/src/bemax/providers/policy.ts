@@ -1,10 +1,12 @@
 import type { ProviderPolicy, ProviderTask } from "./registry.js";
 
 const DEFAULT_PROVIDER_BY_TASK: Record<ProviderTask, string> = {
-  chat: "openai",
-  planning: "anthropic",
+  chat: "local",
+  reasoning: "anthropic",
+  planning: "openai",
   summary: "openai",
   retrieval: "local",
+  simulation: "openai",
 };
 
 export class ProviderPolicyResolver {
