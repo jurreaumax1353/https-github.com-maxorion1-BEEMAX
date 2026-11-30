@@ -1,9 +1,15 @@
 import type { AIProvider } from "../providers/provider.js";
+import type { ConversationAutoConsolidator } from "../memory-consolidation/auto-consolidator.js";
 import { ConversationRepository } from "./repository.js";
 import type { Conversation, ConversationMessage } from "./types.js";
+import type { Message } from "./compat.js";
 
 export class ConversationService {
-  constructor(private readonly repository: ConversationRepository, private readonly provider?: AIProvider) {}
+  constructor(
+    private readonly repository: ConversationRepository,
+    private readonly provider?: AIProvider,
+    private readonly autoConsolidator?: ConversationAutoConsolidator,
+  ) {}
 
   create(ownerId: string, title?: string): Promise<Conversation> {
     if (!ownerId.trim()) throw new Error("Owner identity is required");
@@ -26,7 +32,23 @@ export class ConversationService {
       model,
       messages: history.map(({ role, content: text }) => ({ role, content: text })),
     });
-    return this.repository.append({ conversationId, ownerId, role: "assistant", content: response.text,
+    const assistantMessage = await this.repository.append({ conversationId, ownerId, role: "assistant", content: response.text,
       metadata: { provider: response.provider, model: response.model } });
+
+    if (this.autoConsolidator) {
+      // Consolidate only this exchange to avoid recreating memories from the full history on every turn.
+      const exchange: Message[] = history.slice(-1).filter((message) => message.role !== "system").map((message) => ({
+        id: message.id, conversationId: message.conversationId, role: message.role as "user" | "assistant",
+        content: message.content, timestamp: message.createdAt,
+      }));
+      exchange.push({ id: assistantMessage.id, conversationId, role: "assistant", content: assistantMessage.content, timestamp: assistantMessage.createdAt });
+      try {
+        await this.autoConsolidator.consolidate(ownerId, exchange);
+      } catch {
+        // The assistant response is already durable; consolidation is best-effort and must not
+        // turn a successful response into a client-visible failure that could trigger duplicates.
+      }
+    }
+    return assistantMessage;
   }
 }
