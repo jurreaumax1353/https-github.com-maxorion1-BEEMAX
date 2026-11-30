@@ -2,10 +2,11 @@ import type { Env } from "../../types.js";
 import { maxSimApi } from "../../max-sim.js";
 import type { ContextualBemaxTool, ToolExecutionContext } from "./contracts.js";
 
-/** Adapter over Portal-OS1's existing MAX-SIM API; it does not implement a second simulator. */
+/** Adapter over Portal-OS1's MAX-SIM endpoint; it delegates to the existing simulation service. */
 export class MaxSimTool implements ContextualBemaxTool {
   readonly id = "max-sim.latest";
   readonly name = "MAX-SIM latest scenario";
+  readonly description = "Retrieve the latest completed MAX-SIM scenario for a game.";
 
   constructor(private readonly env: Env) {}
 

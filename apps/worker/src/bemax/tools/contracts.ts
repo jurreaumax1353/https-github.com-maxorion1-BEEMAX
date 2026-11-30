@@ -1,7 +1,8 @@
 export interface BemaxTool {
   id: string;
   name: string;
-  execute(input: unknown): Promise<unknown>;
+  description: string;
+  execute(input: unknown, context?: ToolExecutionContext): Promise<unknown>;
 }
 
 export interface ToolExecutionContext {
