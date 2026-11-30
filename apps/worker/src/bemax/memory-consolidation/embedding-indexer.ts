@@ -3,14 +3,17 @@ import type { MemoryNode } from "../memory-graph/types.js";
 import type { EmbeddingProvider } from "../embeddings/provider.js";
 import { validateEmbedding } from "../retrieval/embeddings.js";
 
-/** Optional embedding step for persisted consolidation results. */
+/** Generates and stores vectors after consolidated memories have been persisted. */
 export class ConsolidationEmbeddingIndexer {
   constructor(private readonly provider: EmbeddingProvider, private readonly repository: EmbeddingRepository) {}
 
   async index(memories: MemoryNode[]): Promise<void> {
     for (const memory of memories) {
       const embedding = validateEmbedding(await this.provider.embed(`${memory.label}\n${memory.content}`));
-      await this.repository.save(memory.id, memory.ownerId, embedding);
+      const now = new Date().toISOString();
+      const existing = await this.repository.get(memory.id, memory.ownerId);
+      await this.repository.save({ memoryId: memory.id, ownerId: memory.ownerId, embedding,
+        createdAt: existing?.createdAt ?? now, updatedAt: now });
     }
   }
 }

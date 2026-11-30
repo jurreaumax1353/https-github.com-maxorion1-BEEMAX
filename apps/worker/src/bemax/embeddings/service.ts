@@ -1,31 +1,31 @@
-import type { EmbeddingRepository } from "./types.js";
-import type { MemoryNode } from "../memory-graph/types.js";
-import { validateEmbedding } from "../retrieval/embeddings.js";
+import type { EmbeddingRepository, MemoryEmbedding, RankedMemory } from "./types.js";
 import type { EmbeddingProvider } from "./provider.js";
-import { VectorSearch } from "./vector-search.js";
+import { validateEmbedding } from "../retrieval/embeddings.js";
+import { EmbeddingRanker } from "./ranking.js";
 
-export interface RankedMemory { memory: MemoryNode; score: number }
-
-/** Generates vectors at consolidation time and retrieves owner-scoped semantic neighbors. */
+/** Creates, stores, and ranks embeddings. Both indexing and retrieval remain owner-scoped. */
 export class EmbeddingService {
-  private readonly vectorSearch = new VectorSearch();
+  private readonly ranker = new EmbeddingRanker();
+
   constructor(private readonly provider: EmbeddingProvider, private readonly repository: EmbeddingRepository) {}
 
-  async index(memory: MemoryNode): Promise<void> {
-    const vector = validateEmbedding(await this.provider.embed(`${memory.label}\n${memory.content}`));
-    await this.repository.save(memory.id, memory.ownerId, vector);
+  async index(memoryId: string, text: string, ownerId: string): Promise<void> {
+    if (!memoryId.trim() || !ownerId.trim()) throw new Error("Memory and owner IDs are required");
+    const embedding = validateEmbedding(await this.provider.embed(text));
+    const now = new Date().toISOString();
+    const existing = await this.repository.get(memoryId, ownerId);
+    const memory: MemoryEmbedding = { memoryId, ownerId, embedding,
+      createdAt: existing?.createdAt ?? now, updatedAt: now };
+    await this.repository.save(memory);
   }
 
   async search(query: string, ownerId: string, limit = 20): Promise<RankedMemory[]> {
     if (!ownerId.trim()) throw new Error("Owner identity is required");
-    const queryVector = validateEmbedding(await this.provider.embed(query));
-    const candidates = await this.repository.all(ownerId, 5_000);
-    return this.vectorSearch.rank(queryVector, candidates.map(({ memoryId, embedding }) => ({ id: memoryId, embedding })))
-      .slice(0, Math.max(1, Math.min(Math.floor(limit), 100)))
-      .map(({ id, score }) => {
-        const candidate = candidates.find((item) => item.memoryId === id);
-        if (!candidate?.memory) return null;
-        return { memory: candidate.memory, score };
-      }).filter((item): item is RankedMemory => item !== null);
+    const normalized = query.trim();
+    if (!normalized) return [];
+    const queryEmbedding = validateEmbedding(await this.provider.embed(normalized));
+    const memories = await this.repository.all(ownerId, 5_000);
+    return this.ranker.rank(queryEmbedding, memories)
+      .slice(0, Math.max(1, Math.min(Math.floor(limit), 100)));
   }
 }
