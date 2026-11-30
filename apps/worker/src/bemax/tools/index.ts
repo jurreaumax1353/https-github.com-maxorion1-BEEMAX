@@ -5,4 +5,6 @@ export * from "./approval-repository.js";
 export * from "./approval-service.js";
 export * from "./executor.js";
 export * from "./max-sim.js";
+export * from "./max-sim-tool.js";
+export * from "./selector.js";
 export * from "./tool-selector.js";

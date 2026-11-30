@@ -5,3 +5,4 @@ export * from "./linker.js";
 export * from "./consolidator.js";
 export * from "./repository.js";
 export * from "./auto-consolidator.js";
+export * from "./embedding-indexer.js";
