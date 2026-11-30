@@ -2,6 +2,14 @@ export type ProviderMessage = { role: "system" | "user" | "assistant"; content: 
 export interface GenerateInput { model: string; messages: ProviderMessage[]; maxTokens?: number; temperature?: number }
 export interface GenerateResult { provider: string; model: string; text: string; usage?: { inputTokens?: number; outputTokens?: number } }
 export interface AIProvider { readonly name: string; generate(input: GenerateInput): Promise<GenerateResult> }
+
+/** Common language-model capabilities; providers may report unsupported embeddings explicitly. */
+export interface LLMProvider {
+  chat(prompt: string): Promise<string>;
+  summarize(text: string): Promise<string>;
+  embed(text: string): Promise<number[]>;
+}
+
 export type FetchLike = typeof fetch;
 
 export class ProviderRequestError extends Error {
