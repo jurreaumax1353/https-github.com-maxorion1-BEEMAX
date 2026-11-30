@@ -29,9 +29,8 @@ import ExecutionWorkers from "./pages/ExecutionWorkers";
 import MarketplaceOperations from "./pages/MarketplaceOperations";
 import GovernorHome from "./pages/GovernorHome";
 import BemaxConsole from "./pages/BemaxConsole";
-import { SpatialHUDPage } from "./pages/SpatialHUDPage";
-import MaxSim from "./pages/MaxSim";
 import { BemaxSpatialHUD } from "./pages/BemaxSpatialHUD";
+import MaxSim from "./pages/MaxSim";
 import "./style.css";
 import "./hud.css";
 import "./bemax-console.css";
@@ -43,9 +42,6 @@ function RoleHome() {
 function GovernorOnly({ children }: { children: React.ReactNode }) {
   return useGovernor().role === "Governor" ? children : <section className="panel"><h1>Governor access required</h1><Link to="/">Return to dashboard</Link></section>;
 }
-function AuthenticatedHUD() {
-  return <BemaxSpatialHUD />;
-}
 function AuthenticatedPortal() {
   return <GovernorLayout><a href="#main-content" className="skip-link">Skip to content</a><Outlet /></GovernorLayout>;
 }
@@ -53,7 +49,7 @@ function AuthenticatedPortal() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode><BrowserRouter><Routes>
     <Route element={<AuthenticatedPortal />}>
-      <Route path="hud" element={<AuthenticatedHUD />} />
+      <Route path="hud" element={<BemaxSpatialHUD />} />
       <Route element={<MainLayout />}>
         <Route index element={<RoleHome />} />
         <Route path="portal/dashboard" element={<PortalDashboard />} />

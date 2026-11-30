@@ -114,7 +114,7 @@ export default {
       }
 
       const bemaxConsole = path.startsWith("/api/bemax") ? await bemaxConsoleApi(request, env) : null;
-      const compat = bemaxConsole || (path.startsWith("/api/bemax") || path.startsWith("/api/providers") || path.startsWith("/api/governor") || path.startsWith("/api/uss")
+      const compat = bemaxConsole ?? (path.startsWith("/api/bemax") || path.startsWith("/api/providers") || path.startsWith("/api/governor") || path.startsWith("/api/uss")
         ? await compatibilityApi(request, env) : null);
       const upstream = path === "/api/session" ? Response.json(access)
         : compat ?? (path.startsWith("/api/bemax")
