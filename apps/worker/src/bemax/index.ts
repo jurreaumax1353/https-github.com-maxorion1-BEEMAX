@@ -5,5 +5,7 @@ export * from "./memory/scoring.js";
 export * from "./memory/linker.js";
 export * from "./conversation/index.js";
 export * from "./memory-graph/index.js";
+export * from "./context/index.js";
 export * from "./orchestration/index.js";
 export * from "./providers/index.js";
+export * from "./tools/index.js";
