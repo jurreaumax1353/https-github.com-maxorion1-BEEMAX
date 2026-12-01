@@ -21,4 +21,5 @@ export const PortalRegistry = {
   "max-sim": { key: "max-sim", path: "/portal/max-sim", title: "MAX-SIM scenarios" },
   "max-sports": { key: "max-sports", path: "/portal/domains/max-sports", title: "MAX-SPORTS" },
   "max-games": { key: "max-games", path: "/portal/divisions/max-games", title: "MAX-GAMES" },
+  topology: { key: "topology", path: "/portal/twin", title: "Ecosystem topology" },
 } as const satisfies Record<PortalTarget, PortalRoute>;

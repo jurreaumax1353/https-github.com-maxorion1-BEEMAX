@@ -27,7 +27,14 @@ await kernel.shutdown();
 - [Storage, sync, conflict resolution, and recovery](docs/Storage.md)
 - [Web, iOS, Android, and desktop adapters](docs/Adapters.md)
 - [Runtime lifecycle, scheduling, and detection](docs/Runtime.md)
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:088af8984d38015241e0c03adfe56d58789b869b061ea4ababe4c5e2300b724e -->
+
 - [Deterministic simulations](docs/Simulation.md)
+- [Module discovery, sports events, provenance and recovery](docs/RuntimeSlice.md)
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Native host SDKs, authenticated sync routing, and deployment are supplied by the integrating application. No product orchestration, purchase provider, or notification service is bundled. Existing Portal clients continue to use their Worker API.
 

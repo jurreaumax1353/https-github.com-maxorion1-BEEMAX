@@ -29,6 +29,8 @@ import ExecutionWorkers from "./pages/ExecutionWorkers";
 import MarketplaceOperations from "./pages/MarketplaceOperations";
 import GovernorHome from "./pages/GovernorHome";
 import BemaxConsole from "./pages/BemaxConsole";
+import Modules from "./pages/Modules";
+import { resolveHome } from "./security/RolePolicy";
 import { BemaxSpatialHUD } from "./pages/BemaxSpatialHUD";
 import MaxSim from "./pages/MaxSim";
 import MaxSports from "./pages/MaxSports";
@@ -38,7 +40,7 @@ import "./bemax-console.css";
 import "./telemetry.css";
 
 function RoleHome() {
-  return <Navigate replace to={useGovernor().role === "Governor" ? "/portal/governor" : "/portal/ecosystem"} />;
+  return <Navigate replace to={resolveHome(useGovernor().role)} />;
 }
 function GovernorOnly({ children }: { children: React.ReactNode }) {
   return useGovernor().role === "Governor" ? children : <section className="panel"><h1>Governor access required</h1><Link to="/">Return to dashboard</Link></section>;
@@ -81,6 +83,8 @@ createRoot(document.getElementById("root")!).render(
         <Route path="portal/domains/max-sports" element={<MaxSports />} />
         <Route path="dashboard" element={<PortalDashboard />} />
         <Route path="bemax" element={<BemaxConsole />} />
+        <Route path="beemax" element={<BemaxConsole />} />
+        <Route path="beemax/modules" element={<Modules />} />
         <Route path="portfolio" element={<Portfolio />} />
         <Route path="pipeline" element={<Pipeline />} />
         <Route path="products" element={<Products />} />

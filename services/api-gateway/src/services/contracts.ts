@@ -13,6 +13,7 @@ export interface ArchitectService {
 }
 
 export interface GatewayServices {
+  createSportsMatch?(match: { league: string; homeTeam: string; awayTeam: string }): Promise<unknown>;
   domains: DomainsService;
   runtime: RuntimeService;
   architect: ArchitectService;
@@ -21,6 +22,7 @@ export interface GatewayServices {
   messages?: KernelMessageService;
   simulations?: SimulationService;
   provenance?: ProvenanceService;
+  provenanceEvents?: ProvenanceEventService;
   assets?: AssetService;
 }
 
@@ -51,6 +53,11 @@ export interface SimulationService {
 export interface ProvenanceService {
   get(id: string): Promise<unknown>;
   verify(id: string): Promise<unknown>;
+}
+
+export interface ProvenanceEventService {
+  list(): Promise<unknown>;
+  get(id: string): Promise<unknown | null>;
 }
 
 export interface AssetService {

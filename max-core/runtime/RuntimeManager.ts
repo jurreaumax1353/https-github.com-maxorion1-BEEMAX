@@ -16,6 +16,7 @@ export interface RuntimeManager {
   restart(id: string): Promise<void>;
   status(id: string): RuntimeStatus;
   list(): RuntimeStatus[];
+  hasTransitions?(): boolean;
 }
 
 export class ICVRuntimeManager implements RuntimeManager {
@@ -66,6 +67,8 @@ export class ICVRuntimeManager implements RuntimeManager {
   list(): RuntimeStatus[] {
     return [...this.states.values()].map((state) => ({ ...state }));
   }
+
+  hasTransitions(): boolean { return this.transitioning.size > 0; }
 
   private async transition(
     id: string,

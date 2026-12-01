@@ -5,6 +5,7 @@ import { IdentityEngine } from "../identity/IdentityEngine.js";
 import { InMemoryOntologyRegistry } from "../ontology/OntologyRegistry.js";
 import { InMemoryObjectRegistry } from "../registry/ObjectRegistry.js";
 import { ICVRegistryImpl } from "../registry/ICVRegistryImpl.js";
+import { ModuleRegistryImpl } from "../modules/ModuleRegistryImpl.js";
 /** Registration order defines dependency order. Stop order is reversed. */
 export class Services {
   private entries = new Map<string, Service>();
@@ -148,11 +149,13 @@ export class Kernel implements RuntimeContract {
   readonly objects = new InMemoryObjectRegistry();
   readonly events = new InMemoryEventBus();
   readonly messages = new InMemoryMessageRouter();
+  readonly modules = new ModuleRegistryImpl();
   readonly icvs = new ICVRegistryImpl({
     registry: this.objects,
     ontology: this.ontology,
     events: this.events,
     messages: this.messages,
+    modules: this.modules,
   });
   readonly runtime = this.icvs.runtime;
   readonly context = this.icvs.context;

@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { chatBemax, createConversation, getConversationMessages, searchMemory, type BemaxMemory } from "../../api/bemax";
 import { parseIntent } from "../../bemax/routing/intent-parser";
 import { routePortalIntent } from "../../bemax/routing/portal-router";
+import { SportsGameForm } from "./SportsGameForm";
+import { useGovernor } from "../../layouts/GovernorLayout";
 import { BemaxMemoryPanel } from "./BemaxMemoryPanel";
 import { BemaxPromptInput } from "./BemaxPromptInput";
 import { BemaxResponsePanel } from "./BemaxResponsePanel";
@@ -12,6 +14,8 @@ interface ChatMessage { role: "user" | "assistant"; content: string; }
 
 export function BemaxHud() {
   const navigate = useNavigate();
+  const { role } = useGovernor();
+  const [sportsForm, setSportsForm] = useState(false);
   const [conversationId, setConversationId] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [response, setResponse] = useState("");
@@ -48,6 +52,11 @@ export function BemaxHud() {
   const handlePrompt = useCallback(async (prompt: string) => {
     setError(""); setResponse(""); setConfidence(undefined); setLastPrompt(prompt);
     const intent = parseIntent(prompt);
+    if (intent.type === "tool" && intent.target === "max-sports") {
+      if (role === "Governor") setSportsForm(true);
+      else setError("Governor permission required to create a sports game.");
+      return;
+    }
     if (intent.type === "navigate" || intent.type === "simulate") {
       const target = intent.type === "simulate" ? "max-sim" : intent.target;
       if (!target) {
@@ -76,7 +85,7 @@ export function BemaxHud() {
       setError(cause instanceof Error ? cause.message : "BEEMAX could not complete the request.");
       setActiveTools("failed");
     } finally { setLoading(false); }
-  }, [conversationId, navigate]);
+  }, [conversationId, navigate, role]);
 
   const retryLast = useCallback(() => { if (lastPrompt && !loading) void handlePrompt(lastPrompt); }, [handlePrompt, lastPrompt, loading]);
 
@@ -85,6 +94,8 @@ export function BemaxHud() {
       <header className="bemax-hud__heading"><div><span className="bemax-hud__eyebrow">PORTAL COMMAND SURFACE</span><h2>BEEMAX</h2></div>
         <span className={`bemax-hud__connection ${conversationId ? "is-ready" : ""}`} aria-live="polite">{conversationId ? "SESSION READY" : "CONNECTING"}</span>
       </header>
+      <BemaxPromptInput onSubmit={handlePrompt} loading={loading} />
+      {sportsForm && role === "Governor" && <SportsGameForm onClose={() => setSportsForm(false)} />}
       <div className="bemax-hud__messages" role="log" aria-live="polite" aria-relevant="additions">
         {messages.length === 0 && <p className="bemax-hud__empty">Ask BEEMAX to open a Portal workspace or answer a question.</p>}
         {messages.map((message, index) => <article className={`bemax-hud__message is-${message.role}`} key={`${index}-${message.role}`}><span>{message.role === "user" ? "YOU" : "BEEMAX"}</span><p>{message.content}</p></article>)}
@@ -92,7 +103,6 @@ export function BemaxHud() {
       <BemaxResponsePanel response={response} confidence={confidence} evidence={memories} loading={loading} error={error} onRetry={retryLast} />
       <div className="bemax-hud__support-panels"><BemaxMemoryPanel memories={memories} loading={memoryLoading} error={memoryError} /><BemaxToolPanel onStatus={setActiveTools} /></div>
       <p className="bemax-hud__tool-status" aria-live="polite">Tool activity: {activeTools}</p>
-      <BemaxPromptInput onSubmit={handlePrompt} loading={loading} />
       <footer className="bemax-hud__footer">Navigation opens Portal pages. MAX-SIM loads a recorded scenario and does not start a new simulation.</footer>
     </section>
   );

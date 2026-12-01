@@ -8,6 +8,7 @@ const navigationTargets: Array<{ target: PortalTarget; patterns: RegExp[] }> = [
   { target: "forecasting", patterns: [/\bforecasting\b/i] },
   { target: "runtime", patterns: [/\bruntime\b/i] },
   { target: "ecosystem", patterns: [/\becosystem\b/i] },
+  { target: "topology", patterns: [/\btopology\b/i] },
   { target: "institute", patterns: [/\binstitute\b/i] },
   { target: "portfolio", patterns: [/\bportfolio\b/i] },
   { target: "bemax", patterns: [/\bbemax\b/i, /\bbeemax\b/i] },
@@ -15,6 +16,8 @@ const navigationTargets: Array<{ target: PortalTarget; patterns: RegExp[] }> = [
 
 export function parseIntent(query: string): PortalIntent {
   const normalized = query.trim();
+  if (/^create (?:a )?(?:football|sports) game[.!?]?$/i.test(normalized))
+    return { type: "tool", target: "max-sports", confidence: 1, originalQuery: query };
   const explicitNavigation = /\b(open|show|view|go to|navigate to)\b/i.test(normalized);
 
   // Explicitly opening the forecasting workspace is navigation; forecasting tasks are simulation intents.
