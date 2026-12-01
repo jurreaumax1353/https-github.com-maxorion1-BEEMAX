@@ -18,7 +18,19 @@ Submit “Create football game” in MAX-COMMAND, enter the league and teams, an
 
 Core module manifests now require structured capabilities and dependencies, a description, and declared category and status values. The old plural capability lookup continues to work. Dependency versions are exact matches. Legacy snapshots containing string-shaped module manifests must migrate those manifests before restore; snapshots without modules and existing core sports event payloads remain compatible.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:e077b6eed78a48940efa585a97d3757dcef66d4382a608b3ca157a4351d25929 -->
+
+## Sports feedback summary
+
+`summarizeSportsFeedback(recorder, gameIds)` replays each selected completed ICV-Sports game and feeds its recorded final score into a deterministic simulation summary. The summary counts wins, draws and points and retains each game's event IDs. Each simulation tick records the event IDs it used; simulation replay checks that the resulting summary can be reproduced. The simulation's confidence field is `0` because this calculation does not establish empirical confidence.
+
+The caller supplies the in-memory recorder and the ordered game IDs. Missing, duplicate, unfinished or inconsistent game histories are rejected. Replay checks consistency of the supplied events; it cannot prove that the scores are real, that the log is complete, or that its source is authorized. This is a local kernel primitive, not a durable feedback pipeline: it does not collect real-world data, update BEEMAX memory, generate curricula, train a model, or send data to MAX-PRIVATE. Those steps require a durable host, verified sources and appropriate ownership and permissions.
+
 ## Recovery
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

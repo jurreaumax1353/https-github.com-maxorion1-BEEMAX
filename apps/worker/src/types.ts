@@ -1,5 +1,7 @@
 export interface Env {
   INTELLIGENCE_GATEWAY?: Fetcher;
+  BEEMAX_MODEL?: Fetcher;
+  BEEMAX_WEB_SEARCH?: Fetcher;
   INTELLIGENCE_PROVIDERS?: string;
   ICVS_EXECUTOR?: Fetcher;
   ICVS_PUBLISHER?: Fetcher;

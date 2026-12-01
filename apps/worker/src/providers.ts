@@ -12,7 +12,7 @@ export type ProviderState =
 export interface ProviderConfig {
   id: string;
   name: string;
-  type: "openai" | "gemini" | "claude" | "local";
+  type: "openai" | "gemini" | "claude" | "local" | "beemax";
   models: string[];
   capabilities: string[];
   credentialConfigured: boolean;
@@ -44,7 +44,8 @@ export function providerConfig(env: Env): ProviderConfig[] {
       !object(p) ||
       !text(p.id, 80) ||
       !text(p.name) ||
-      !["openai", "gemini", "claude", "local"].includes(p.type) ||
+      !["openai", "gemini", "claude", "local", "beemax"].includes(p.type) ||
+      (p.type === "beemax" && p.id !== "beemax") ||
       !Array.isArray(p.models) ||
       !p.models.length ||
       p.models.length > 100 ||
@@ -79,6 +80,10 @@ function configurationKey(p: ProviderConfig) {
     budgetUsd: p.budgetUsd,
     staleAfterMs: p.staleAfterMs,
   });
+}
+/** The owned model never falls back to another binding under its identity. */
+function providerGateway(env: Env, provider: ProviderConfig): Fetcher | undefined {
+  return provider.type === "beemax" ? env.BEEMAX_MODEL : env.INTELLIGENCE_GATEWAY;
 }
 async function observe(
   env: Env,
@@ -134,7 +139,7 @@ export async function providers(env: Env) {
         ? "UNCONFIGURED"
         : !p.enabled || spent >= p.budgetUsd
           ? "BLOCKED"
-          : !env.INTELLIGENCE_GATEWAY
+          : !providerGateway(env, p)
             ? "DISCONNECTED"
             : !latest ||
                 JSON.parse(latest.metadata).configurationKey !==
@@ -191,7 +196,7 @@ export async function providerHealth(
   if (!p) return fail("Provider not configured", 404);
   if (
     ["UNCONFIGURED", "BLOCKED"].includes(p.status) ||
-    !env.INTELLIGENCE_GATEWAY
+    !providerGateway(env, p)
   ) {
     await observe(env, p, "health", p.status, operationId, {
       reason: p.reason,
@@ -199,7 +204,7 @@ export async function providerHealth(
     return p;
   }
   try {
-    const response = await env.INTELLIGENCE_GATEWAY!.fetch(
+    const response = await providerGateway(env, p)!.fetch(
       "https://intelligence.internal/health",
       {
         method: "POST",
@@ -242,6 +247,7 @@ export async function routeProvider(
   model: string,
   input: unknown,
   operationId: string,
+  requiredProviderId?: string,
 ) {
   const candidates = (await providers(env)).filter(
     (p) =>
@@ -249,17 +255,19 @@ export async function routeProvider(
       p.credentialConfigured &&
       p.capabilities.includes(capability) &&
       p.models.includes(model) &&
+      (requiredProviderId === undefined || p.id === requiredProviderId) &&
       p.budgetStatus === "available",
   );
   for (const p of candidates) {
-    if (!env.INTELLIGENCE_GATEWAY) break;
+    const gateway = providerGateway(env, p);
+    if (!gateway) continue;
     await observe(env, p, "routing", p.status, operationId, {
       capability,
       model,
     });
     let result: Record<string, unknown>;
     try {
-      const response = await env.INTELLIGENCE_GATEWAY.fetch(
+      const response = await gateway.fetch(
         "https://intelligence.internal/infer",
         {
           method: "POST",
@@ -320,6 +328,10 @@ export async function routeProvider(
           capability,
           model,
           configurationKey: configurationKey(p),
+          ...(p.type === "beemax" && typeof result.modelVersion === "string" && result.modelVersion.length <= 120
+            ? { modelVersion: result.modelVersion } : {}),
+          ...(p.type === "beemax" && typeof result.checkpointSha256 === "string" && /^[a-f0-9]{64}$/.test(result.checkpointSha256)
+            ? { checkpointSha256: result.checkpointSha256 } : {}),
         }),
         new Date().toISOString(),
       ),
