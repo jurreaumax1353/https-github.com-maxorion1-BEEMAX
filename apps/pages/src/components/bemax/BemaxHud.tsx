@@ -32,7 +32,13 @@ export function BemaxHud() {
       if (cancelled) return;
       setConversationId(id);
       const history = await getConversationMessages(id);
-      if (!cancelled) setMessages(history.filter((message) => message.role !== "system").map(({ role, content }) => ({ role, content })));
+      if (!cancelled) {
+        setMessages(history.flatMap((message): ChatMessage[] =>
+          message.role === "user" || message.role === "assistant"
+            ? [{ role: message.role, content: message.content }]
+            : []
+        ));
+      }
     }).catch((cause: unknown) => {
       if (!cancelled) setError(cause instanceof Error ? cause.message : "Unable to start a BEEMAX conversation.");
     });
@@ -44,6 +50,10 @@ export function BemaxHud() {
     const intent = parseIntent(prompt);
     if (intent.type === "navigate" || intent.type === "simulate") {
       const target = intent.type === "simulate" ? "max-sim" : intent.target;
+      if (!target) {
+        setError("BEEMAX could not determine a valid Portal destination.");
+        return;
+      }
       setMessages((previous) => [...previous, { role: "user", content: prompt }, { role: "assistant", content: `Opening ${target === "max-sim" ? "MAX-SIM scenarios" : target}.` }]);
       routePortalIntent(target, navigate);
       return;
@@ -87,3 +97,4 @@ export function BemaxHud() {
     </section>
   );
 }
+
