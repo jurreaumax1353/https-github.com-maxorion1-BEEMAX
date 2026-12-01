@@ -1,6 +1,7 @@
 export * from "./contracts/index.js";
 export * from "./state/index.js";
 export * from "./events/index.js";
+export * from "./events/BemaxInference.js";
 export * from "./simulation/index.js";
 export * from "./simulation/engine.js";
 export * from "./runtime/index.js";
@@ -34,5 +35,6 @@ export * from "./icv/sports/SportsGame.js";
 export * from "./icv/sports/SportsEvents.js";
 export * from "./icv/sports/ICVSports.js";
 export * from "./provenance/index.js";
+export * from "./feedback/sports.js";
 export * from "./runtime/recovery/RuntimeSnapshot.js";
 export * from "./runtime/recovery/RecoveryPolicy.js";

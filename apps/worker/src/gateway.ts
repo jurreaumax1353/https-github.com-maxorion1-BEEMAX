@@ -2,6 +2,8 @@ import { gateway } from "../../../services/api-gateway/src/index.js";
 import type { GatewayServices } from "../../../services/api-gateway/src/index.js";
 import { createSportsMatch } from "./icvs/sports/index.js";
 import { operationalApi } from "./operations.js";
+import { bemaxConsoleApi } from "./routes/bemax-console.js";
+import { staffIdentity } from "./access.js";
 import { universeApi } from "./universe-api.js";
 import type { Env } from "./types.js";
 
@@ -18,6 +20,22 @@ export function gatewayServices(request: Request, env: Env): GatewayServices {
     (await route(asGet(request, path), env)) ?? Response.json({ error: "Service unavailable" }, { status: 503 });
   return {
     createSportsMatch,
+    knowledge: {
+      async search() {
+        const url = new URL(request.url);
+        url.pathname = "/api/bemax/memory";
+        return (await bemaxConsoleApi(new Request(url, { method: "GET", headers: request.headers }), env)) ??
+          Response.json({ error: "Knowledge search unavailable" }, { status: 503 });
+      },
+      async sources() {
+        const identity = await staffIdentity(request, env);
+        if (!identity) return Response.json({ error: "Staff sign-in required" }, { status: 401 });
+        const rows = (await env.DB.prepare(
+          "SELECT id,label,created_at AS createdAt FROM bemax_memory_nodes WHERE owner_id = ? AND type = 'evidence' ORDER BY created_at DESC,id DESC LIMIT 101",
+        ).bind(identity.id).all()).results;
+        return Response.json({ items: rows.slice(0, 100), hasMore: rows.length > 100 }, { headers: { "Cache-Control": "no-store" } });
+      },
+    },
     domains: {
       async list() {
         const response = await existing("/api/divisions", operationalApi);

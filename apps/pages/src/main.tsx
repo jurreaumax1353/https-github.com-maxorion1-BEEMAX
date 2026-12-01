@@ -28,9 +28,11 @@ import TwinGraph from "./pages/TwinGraph";
 import ExecutionWorkers from "./pages/ExecutionWorkers";
 import MarketplaceOperations from "./pages/MarketplaceOperations";
 import GovernorHome from "./pages/GovernorHome";
-import BemaxConsole from "./pages/BemaxConsole";
+import BEEMAXHome from "./pages/BEEMAXHome";
 import Modules from "./pages/Modules";
-import { resolveHome } from "./security/RolePolicy";
+import Architect from "./pages/Architect";
+import UniverseMax from "./pages/UniverseMax";
+import { resolveHome, rolePolicy } from "./security/RolePolicy";
 import { BemaxSpatialHUD } from "./pages/BemaxSpatialHUD";
 import MaxSim from "./pages/MaxSim";
 import MaxSports from "./pages/MaxSports";
@@ -45,6 +47,9 @@ function RoleHome() {
 function GovernorOnly({ children }: { children: React.ReactNode }) {
   return useGovernor().role === "Governor" ? children : <section className="panel"><h1>Governor access required</h1><Link to="/">Return to dashboard</Link></section>;
 }
+function ArchitectOnly({ children }: { children: React.ReactNode }) {
+  return rolePolicy(useGovernor().role).canUseArchitect ? children : <section className="panel"><h1>Governor access required</h1><Link to="/">Return to dashboard</Link></section>;
+}
 function AuthenticatedPortal() {
   return <GovernorLayout><a href="#main-content" className="skip-link">Skip to content</a><Outlet /></GovernorLayout>;
 }
@@ -56,7 +61,7 @@ createRoot(document.getElementById("root")!).render(
       <Route element={<MainLayout />}>
         <Route index element={<RoleHome />} />
         <Route path="portal/dashboard" element={<PortalDashboard />} />
-        <Route path="portal/bemax" element={<BemaxConsole />} />
+        <Route path="portal/bemax" element={<BEEMAXHome />} />
         <Route path="portal/products" element={<Products />} />
         <Route path="portal/products/:id" element={<ProductDetail />} />
         <Route path="portal/pipeline" element={<Pipeline />} />
@@ -82,9 +87,11 @@ createRoot(document.getElementById("root")!).render(
         <Route path="portal/max-sim" element={<MaxSim />} />
         <Route path="portal/domains/max-sports" element={<MaxSports />} />
         <Route path="dashboard" element={<PortalDashboard />} />
-        <Route path="bemax" element={<BemaxConsole />} />
-        <Route path="beemax" element={<BemaxConsole />} />
+        <Route path="bemax" element={<BEEMAXHome />} />
+        <Route path="beemax" element={<BEEMAXHome />} />
         <Route path="beemax/modules" element={<Modules />} />
+        <Route path="beemax/architect" element={<ArchitectOnly><Architect /></ArchitectOnly>} />
+        <Route path="beemax/universe" element={<UniverseMax />} />
         <Route path="portfolio" element={<Portfolio />} />
         <Route path="pipeline" element={<Pipeline />} />
         <Route path="products" element={<Products />} />

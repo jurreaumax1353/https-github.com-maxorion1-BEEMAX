@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { api, setStaffToken } from "../api/client";
-type Role = "Governor" | "Admin" | "Operator" | "Read Only";
+import type { StaffRole as Role } from "../security/RolePolicy";
 const GovernorContext = createContext({
   token: "",
   role: "Read Only" as Role,

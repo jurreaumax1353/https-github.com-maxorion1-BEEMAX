@@ -17,6 +17,7 @@ export interface GatewayServices {
   domains: DomainsService;
   runtime: RuntimeService;
   architect: ArchitectService;
+  knowledge?: { search(): Promise<Response>; sources(): Promise<Response> };
   icvs?: KernelICVService;
   events?: KernelEventService;
   messages?: KernelMessageService;
