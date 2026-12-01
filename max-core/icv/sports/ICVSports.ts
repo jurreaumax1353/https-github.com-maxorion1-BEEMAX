@@ -36,6 +36,24 @@ export class ICVSports implements ICV {
     const game = this.games.get(id);
     return game && copyJson(game);
   }
+  snapshotState(): unknown {
+    if (this.pending.size) throw new Error("Cannot snapshot games while operations are pending");
+    return { games: [...this.games.values()].map((game) => copyJson(game)) };
+  }
+  restoreState(state: unknown): void {
+    if (this.context || this.pending.size || this.games.size) throw new Error("Restore requires a new stopped ICV-Sports");
+    if (!state || typeof state !== "object" || !Array.isArray((state as { games?: unknown }).games))
+      throw new TypeError("Invalid sports snapshot");
+    const restored = new Map<string, SportsGame>();
+    for (const candidate of (state as { games: SportsGame[] }).games) {
+      if (!candidate || !["SCHEDULED", "IN_PROGRESS", "COMPLETED"].includes(candidate.status))
+        throw new TypeError("Invalid sports snapshot game");
+      const game = createSportsGame({ ...candidate, status: "SCHEDULED" });
+      if (restored.has(game.id)) throw new Error(`Duplicate game: ${game.id}`);
+      restored.set(game.id, { ...game, status: candidate.status });
+    }
+    for (const [id, game] of restored) this.games.set(id, game);
+  }
   async registerGame(game: SportsGame): Promise<SportsGame> {
     const input = createSportsGame(game);
     return this.serial(input.id, async () => {

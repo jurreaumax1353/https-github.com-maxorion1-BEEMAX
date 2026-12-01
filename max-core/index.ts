@@ -38,3 +38,5 @@ export * from "./icv/sports/ICVSports.js";
 export * from "./provenance/ProvenanceEvent.js";
 export * from "./provenance/ProvenanceTypes.js";
 export * from "./provenance/ProvenanceRecorder.js";
+export * from "./runtime/recovery/RuntimeSnapshot.js";
+export * from "./runtime/recovery/RecoveryPolicy.js";
