@@ -3,6 +3,7 @@ import type { MessageRouter } from "../messages/MessageRouter.js";
 import type { OntologyRegistry } from "../ontology/OntologyRegistry.js";
 import type { ObjectRegistry } from "../registry/ObjectRegistry.js";
 import type { RuntimeManager } from "./RuntimeManager.js";
+import type { ModuleRegistry } from "../modules/ModuleRegistry.js";
 
 export interface KernelContext {
   readonly registry: ObjectRegistry;
@@ -10,4 +11,5 @@ export interface KernelContext {
   readonly events: EventBus;
   readonly messages: MessageRouter;
   readonly runtime: RuntimeManager;
+  readonly modules?: ModuleRegistry;
 }

@@ -29,3 +29,6 @@ export * from "./objects/ObjectFactory.js";
 export * from "./events/EventBus.js";
 export * from "./messages/MessageRouter.js";
 export * from "./runtime/KernelContext.js";
+export * from "./modules/ModuleManifest.js";
+export * from "./modules/ModuleRegistry.js";
+export * from "./modules/ModuleRegistryImpl.js";
