@@ -10,6 +10,10 @@ import { provenanceRouter } from "./provenance.js";
 import { architectRouter } from "./architect.js";
 
 export const gateway = newRouter();
+for (const path of ["/api/topology", "/api/topology/"]) {
+  gateway.get(path, (c) => c.env.services.architect.topology());
+  gateway.all(path, (c) => c.json({ error: "Method not allowed" }, 405));
+}
 gateway.route("/api/domains", domainsRouter);
 gateway.route("/api/icvs", icvsRouter);
 gateway.route("/api/simulations", simulationsRouter);
@@ -27,6 +31,6 @@ gateway.onError((error, c) => {
 });
 
 export function isGatewayPath(path: string): boolean {
-  return /^\/api\/(?:domains|icvs|simulations|assets|events|messages|provenance|architect)(?:\/|$)/.test(path) ||
+  return /^\/api\/topology\/?$/.test(path) || /^\/api\/(?:domains|icvs|simulations|assets|events|messages|provenance|architect)(?:\/|$)/.test(path) ||
     /^\/api\/runtime\/(?:status|health|events|icvs)\/?$/.test(path);
 }

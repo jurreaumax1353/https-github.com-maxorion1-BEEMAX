@@ -64,8 +64,8 @@ describe("BEEMAX gateway boundary", () => {
     expect(await topology.json()).toMatchObject({
       schemaVersion: 1, nodes: expect.any(Array), edges: expect.any(Array), sampledAt: expect.any(String),
     });
+    expect((await request("/api/icvs/example/start", { method: "POST", headers })).status).toBe(405);
     for (const [path, method] of [
-      ["/api/icvs/example/start", "POST"],
       ["/api/simulations", "POST"],
       ["/api/simulations/example/replay", "POST"],
       ["/api/events", "POST"],
@@ -81,7 +81,7 @@ describe("BEEMAX gateway boundary", () => {
     const audit = await bindings.DB.prepare(
       "SELECT actor, status FROM access_audit WHERE resource = ? AND action = 'POST' ORDER BY rowid DESC LIMIT 1",
     ).bind("/api/icvs/example/start").first();
-    expect(audit).toMatchObject({ actor: "governor", status: 503 });
+    expect(audit).toMatchObject({ actor: "governor", status: 405 });
   });
 });
 
@@ -110,8 +110,8 @@ describe("host-bound kernel services", () => {
     };
     const call = (path: string, options: RequestInit = {}) =>
       gateway.fetch(new Request(`https://portal.example${path}`, options), { services });
-    const start = await call("/api/icvs/markets/start", { method: "POST" });
-    expect(await start.json()).toMatchObject({ id: "markets", state: "RUNNING" });
+    expect((await call("/api/icvs/markets/start", { method: "POST" })).status).toBe(405);
+    await kernel.runtime.start("markets");
     expect((await call("/api/icvs/missing", {})).status).toBe(404);
     const event = { id: "event-1", type: "SPORTS.RESULT", source: "sports", timestamp: 100, payload: { gameId: "1" } };
     const message = { id: "message-1", from: "sports", to: "markets", action: "REVIEW", timestamp: 100, payload: {} };
@@ -120,7 +120,8 @@ describe("host-bound kernel services", () => {
     expect(received).toEqual(["event", "message"]);
     expect((await call("/api/events", { method: "POST", body: JSON.stringify({ id: "invalid" }) })).status).toBe(400);
     expect((await call("/api/events", { method: "POST", body: "x".repeat(65537) })).status).toBe(413);
-    expect((await call("/api/icvs/markets/stop", { method: "POST" })).status).toBe(200);
+    expect((await call("/api/icvs/markets/stop", { method: "POST" })).status).toBe(405);
+    await kernel.runtime.stop("markets");
     expect(kernel.runtime.status("markets").state).toBe("STOPPED");
     const created = await call("/api/assets", { method: "POST", body: JSON.stringify({ name: "court" }) });
     expect(created.status).toBe(201);

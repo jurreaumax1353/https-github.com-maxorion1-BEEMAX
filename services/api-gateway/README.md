@@ -8,7 +8,13 @@ The gateway is mounted under `/api` by the existing Worker after its staff, role
 
 The Worker connects `GET /domains` and `GET /domains/:id` to its existing divisions, `GET /runtime/status` and `GET /runtime/health` to stored process and system data, and `GET /architect/topology` to the existing manifold. Domain IDs returned by the API are stored division IDs. Status reflects the underlying response and is not a live ICV health guarantee.
 
-ICV, simulation, asset, event, message and provenance routes return `503 UNCONFIGURED` in the Worker until their backing services are bound. They do not report success, health, or replay integrity without a corresponding operation.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:fd3984d6cd03061d4874b4e0f836c25eb5df400bdfd1995f4305ecbd9430708d -->
+
+Read-only ICV and provenance routes return `503 UNCONFIGURED` in the Worker until their backing services are bound. ICV lifecycle POST routes return 405. Simulation, asset, event and message routes remain unavailable until their backing services are bound. The gateway does not report success, health, or replay integrity without a corresponding operation.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Host-owned kernel adapters
 
