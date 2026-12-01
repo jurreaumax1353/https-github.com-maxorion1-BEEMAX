@@ -35,3 +35,6 @@ export * from "./modules/ModuleRegistryImpl.js";
 export * from "./icv/sports/SportsGame.js";
 export * from "./icv/sports/SportsEvents.js";
 export * from "./icv/sports/ICVSports.js";
+export * from "./provenance/ProvenanceEvent.js";
+export * from "./provenance/ProvenanceTypes.js";
+export * from "./provenance/ProvenanceRecorder.js";
