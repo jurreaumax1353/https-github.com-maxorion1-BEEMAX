@@ -21,4 +21,11 @@ describe("BEEMAX intent routing", () => {
     expect(parseIntent("Open forecasting").target).toBe("forecasting");
     expect(parseIntent("Forecast Revenue").type).toBe("simulate");
   });
+  it.each([["Open MAX-SPORTS", "max-sports"], ["Go to MAX GAMES", "max-games"]] as const)(
+    "%s opens the domain workspace",
+    (query, target) => {
+      expect(parseIntent(query)).toMatchObject({ type: "navigate", target });
+      expect(PortalRegistry[target].path).toMatch(/^\/portal\//);
+    },
+  );
 });

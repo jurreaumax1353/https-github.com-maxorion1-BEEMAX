@@ -21,6 +21,10 @@ export function parseIntent(query: string): PortalIntent {
   if (explicitNavigation && /\bforecasting\b/i.test(normalized)) {
     return { type: "navigate", target: "forecasting", confidence: 0.95, originalQuery: query };
   }
+  if (explicitNavigation && /\bmax[ -]sports\b/i.test(normalized))
+    return { type: "navigate", target: "max-sports", confidence: 0.95, originalQuery: query };
+  if (explicitNavigation && /\bmax[ -]games\b/i.test(normalized))
+    return { type: "navigate", target: "max-games", confidence: 0.95, originalQuery: query };
   if (/\b(forecast|simulate|simulation|projection|project|future)\b/i.test(normalized)) {
     return { type: "simulate", target: "max-sim", confidence: 0.95, originalQuery: query };
   }

@@ -10,7 +10,9 @@ export type PortalTarget =
   | "ecosystem"
   | "institute"
   | "portfolio"
-  | "max-sim";
+  | "max-sim"
+  | "max-sports"
+  | "max-games";
 
 export type PortalIntentType = "navigate" | "query" | "simulate" | "tool";
 
