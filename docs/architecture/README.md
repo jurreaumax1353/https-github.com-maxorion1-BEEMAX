@@ -18,7 +18,14 @@ MAX Institute (research authority) → USS (shared reality) → MANIFOLD (univer
 
 - `PLAYER_EXPERIENCE_MATRIX.md` — player-facing journeys, requirements, safeguards, and acceptance signals.
 - `SOVEREIGN_TRANSMISSION_SPEC.md` — identity-linked transmission envelope, validation and replay rules.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:7b9b19cbbbf67f4f9befdec673114d5a7aa09ec1214ef0069f3cd9009ed088b7 -->
+
 - `provider-adapters.md` — production provider interface and lifecycle states.
+- `max-sovereign-roadmap.md` — phased target for BEMAX, MAX-COMPUTE and the wider MAX ecosystem.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - `simulation-models.md` — simulation registration, replay, provenance, and confidence.
 - `institute-policies.md` — policy registry and approval controls.
 - `deployment-readiness.md` — required secrets and production safeguards.

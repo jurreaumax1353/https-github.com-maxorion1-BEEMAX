@@ -1,6 +1,7 @@
 export * from "./contracts/index.js";
 export * from "./state/index.js";
 export * from "./events/index.js";
+export * from "./events/BemaxInference.js";
 export * from "./simulation/index.js";
 export * from "./simulation/engine.js";
 export * from "./runtime/index.js";

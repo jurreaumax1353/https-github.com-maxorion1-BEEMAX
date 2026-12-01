@@ -6,7 +6,13 @@
 
 BEEMAX is intended to have its own foundation model and reasoning system. The model must have identifiable, versioned weights, a tokenizer, training lineage and an inference runtime controlled by the project. Its reasoning system combines the model with BEEMAX memory, evidence, planning, verification and governed tools. Hosting another provider's model through a local endpoint alone does not establish this goal.
 
-The choice between training weights from scratch and adapting openly licensed weights is pending. Training data, modality, compute, deployment budget and evaluation targets also need to be selected before a production training run.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:2dd53956c692b1cc4488da36603da5c7cb700336573952478cb434369cb064e9 -->
+
+The current direction is continual pretraining and post-training of a suitably licensed open-weight base, with project-controlled derived weights and infrastructure. Training data, modality, compute, deployment budget and detailed evaluation targets still need to be selected before a production training run. See the [MAX Sovereign Paradigm roadmap](max-sovereign-roadmap.md) for the proposed phases and gates.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Current repository
 

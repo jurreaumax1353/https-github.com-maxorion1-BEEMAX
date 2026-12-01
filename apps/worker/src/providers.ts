@@ -2,6 +2,7 @@ import { readObject } from "./customer-auth";
 import type { Env } from "./types";
 import { canonical, object, text } from "../../../uss/contracts";
 import { bounded, fail } from "./substrate";
+import { isBemaxInferenceCompleted } from "../../../max-core/events/BemaxInference.js";
 export type ProviderState =
   | "CONNECTED"
   | "DEGRADED"
@@ -298,6 +299,12 @@ export async function routeProvider(
         !("output" in result)
       )
         throw new Error("Invalid execution evidence");
+      if (p.type === "beemax" && "inferenceEvent" in result &&
+          (!isBemaxInferenceCompleted(result.inferenceEvent) ||
+           result.inferenceEvent.entityId !== operationId ||
+           result.inferenceEvent.payload.model_version !== result.modelVersion ||
+           result.inferenceEvent.payload.checkpoint_sha256 !== result.checkpointSha256))
+        throw new Error("Invalid BEEMAX inference telemetry");
     } catch {
       await observe(env, p, "failure", "DEGRADED", operationId, {
         capability,
@@ -332,6 +339,7 @@ export async function routeProvider(
             ? { modelVersion: result.modelVersion } : {}),
           ...(p.type === "beemax" && typeof result.checkpointSha256 === "string" && /^[a-f0-9]{64}$/.test(result.checkpointSha256)
             ? { checkpointSha256: result.checkpointSha256 } : {}),
+          ...(p.type === "beemax" && "inferenceEvent" in result ? { inferenceEvent: result.inferenceEvent } : {}),
         }),
         new Date().toISOString(),
       ),

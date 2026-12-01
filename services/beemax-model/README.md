@@ -2,7 +2,13 @@
 
 # BEEMAX model prototype and web retrieval
 
-This directory contains an experimental byte-level decoder trained from scratch, an authenticated inference service, and a checkpoint format that records dataset hashes and training settings. It is a small research prototype, not a production foundation model. No trained weights or training corpus are supplied. It has a 64-byte default context and cannot be expected to follow instructions, reason reliably, or use web evidence meaningfully. Its CPU test uses synthetic text only. A capable BEEMAX-owned foundation model requires a suitable licensed corpus, much more compute, training, independent evaluations, and an operational model host.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:24f6a48e0a9269358a389a09490002ee55606e142316f2cae1038f6b58b23c66 -->
+
+BEMAX has two local paths: a tiny CPU prototype for development and a pipeline that adapts licensed, locally staged weights. Neither path distributes weights or a training corpus. See the [pipeline runbook](PIPELINE.md) for the approved data export, training, evaluation, and vLLM adapter.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Train and run locally
 

@@ -33,11 +33,18 @@ describe("owned model and opt-in web search", () => {
       ] });
     });
     const prompts: string[] = [];
+    let corruptTelemetry = false;
     const model = vi.fn(async (_url: string, init: RequestInit) => {
       const body = JSON.parse(init.body as string);
       prompts.push(body.input.messages[0].content);
       return Response.json({ providerId: body.providerId, operationId: body.operationId, costUsd: 0,
-        output: { text: "A synthetic answer" }, modelVersion: "0.1.0", checkpointSha256: "a".repeat(64) });
+        output: { text: "A synthetic answer" }, modelVersion: "0.1.0", checkpointSha256: "a".repeat(64),
+        inferenceEvent: {
+          id: "evt-inference", type: "bemax.inference.completed", source: "beemax-model", version: "1.0.0",
+          timestamp: 1, entityId: corruptTelemetry ? "wrong-operation" : body.operationId, dependencies: [],
+          payload: { model_version: "0.1.0", checkpoint_sha256: "a".repeat(64), latency_ms: 1, prompt_tokens: 2, completion_tokens: 3 },
+        },
+      });
     });
     const external = vi.fn(async () => { throw new Error("External provider must not be called"); });
     const extra = { INTELLIGENCE_PROVIDERS: config, BEEMAX_MODEL: { fetch: model } as unknown as Fetcher,
@@ -57,7 +64,13 @@ describe("owned model and opt-in web search", () => {
     expect(prompts.at(-1)).toContain("Full page content beyond the snippet");
     expect(external).not.toHaveBeenCalled();
     const record = await bindings.DB.prepare("SELECT metadata FROM provider_observations WHERE provider_id = 'beemax' AND kind = 'success' ORDER BY sequence DESC LIMIT 1").first<{ metadata: string }>();
-    expect(JSON.parse(record!.metadata)).toMatchObject({ modelVersion: "0.1.0", checkpointSha256: "a".repeat(64) });
+    expect(JSON.parse(record!.metadata)).toMatchObject({
+      modelVersion: "0.1.0", checkpointSha256: "a".repeat(64),
+      inferenceEvent: { type: "bemax.inference.completed", payload: { completion_tokens: 3 } },
+    });
+    corruptTelemetry = true;
+    expect((await call("/api/bemax/chat", { conversationId: id, message: "Local question" }, extra)).status).toBe(503);
+    expect(external).not.toHaveBeenCalled();
     expect((await call("/api/bemax/chat", { conversationId: id, message: "test", webSearch: true }, extra, false)).status).toBe(401);
   });
 
