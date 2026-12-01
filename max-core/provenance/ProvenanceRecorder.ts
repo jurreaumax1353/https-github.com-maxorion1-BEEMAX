@@ -1,9 +1,10 @@
+import type { ProvenanceRepository } from "./ProvenanceRepository.js";
 import { copyJson } from "../state/value.js";
 import type { ProvenanceEvent } from "./ProvenanceEvent.js";
 import type { ProvenanceReplay, ProvenanceVerification } from "./ProvenanceTypes.js";
 
 /** In-memory append-only event log. Verification does not assert cryptographic integrity. */
-export class ProvenanceRecorder {
+export class ProvenanceRecorder implements ProvenanceRepository {
   private readonly events: ProvenanceEvent[] = [];
   private readonly positions = new Map<string, number>();
 

@@ -17,10 +17,11 @@ it("coordinates a sports ICV, records lineage, and replays every game transition
   }
   kernel.icvs.register(sports);
   await kernel.runtime.start(sports.id);
-  await sports.registerGame({ id: "game", homeTeam: "MAX", awayTeam: "OPP", status: "SCHEDULED", homeScore: 0, awayScore: 0 });
+  await sports.registerGame({ id: "game", league: "NFL", homeTeam: "MAX", awayTeam: "OPP", status: "SCHEDULED", homeScore: 0, awayScore: 0 });
   await sports.updateGame("game", { homeScore: 3 });
   await sports.completeGame("game");
   expect(recorder.list("game")).toHaveLength(3);
+  expect(sports.getGame("game")?.league).toBe("NFL");
   const replay = (state: SportsGame | undefined, event: Parameters<typeof recorder.record>[0]) =>
     replaySportsEvent(state, event as SportsEvent);
   expect(recorder.verify("game", replay)).toEqual({ valid: true, divergence: 0 });

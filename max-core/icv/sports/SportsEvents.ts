@@ -23,7 +23,7 @@ export function replaySportsEvent(previous: SportsGame | undefined, event: Sport
     else if (event.type === SPORTS_GAME_COMPLETED && payload.changes === undefined) next = completeSportsGame(previous);
     else throw new Error("Invalid sports event");
   }
-  for (const key of ["id", "homeTeam", "awayTeam", "status", "homeScore", "awayScore"] as const) {
+  for (const key of ["id", "league", "homeTeam", "awayTeam", "status", "homeScore", "awayScore"] as const) {
     if (next[key] !== payload.game[key]) throw new Error(`Game replay diverged at ${key}`);
   }
   return next;

@@ -37,6 +37,29 @@ describe("BEEMAX gateway boundary", () => {
     expect(badOrigin.status).toBe(403);
   });
 
+  it("creates and verifies a scheduled match through the protected gateway", async () => {
+    const path = "/api/sports/games";
+    const body = JSON.stringify({ league: "NFL", homeTeam: "Jets", awayTeam: "Bills" });
+    expect((await request(path, { method: "POST", body })).status).toBe(401);
+    const operator = { STAFF_CREDENTIALS: JSON.stringify([
+      { id: "sports-operator", role: "Operator", tokenSha256: await sha256("sports-operator-test") },
+    ]) };
+    expect((await request(path, {
+      method: "POST", body, headers: { Authorization: "Bearer sports-operator-test", Origin: origin },
+    }, operator)).status).toBe(403);
+    const headers = { Authorization: "Bearer synthetic-test-token", Origin: origin };
+    expect((await request(path, { method: "POST", headers, body: "{}" })).status).toBe(400);
+    const response = await request(path, { method: "POST", headers, body });
+    expect(response.status).toBe(201);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    const result = await response.json() as { game: { id: string } };
+    expect(result).toMatchObject({
+      game: { league: "NFL", homeTeam: "Jets", awayTeam: "Bills", status: "SCHEDULED", score: { home: 0, away: 0 } },
+      provenance: [{ source: "SportsICV", entityId: result.game.id, type: "SPORTS.GAME_CREATED", dependencies: [] }],
+      verification: { valid: true, divergence: 0 }, storage: "REQUEST_ONLY",
+    });
+  });
+
   it("reads actual division data and returns 404 for unknown domains", async () => {
     const headers = { Authorization: "Bearer synthetic-test-token", Origin: origin };
     const list = await request("/api/domains", { headers });

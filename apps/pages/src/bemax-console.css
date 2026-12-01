@@ -72,3 +72,9 @@
 .module-graph li { margin: 8px 0; }
 .module-graph span { color: #596473; font-size: 11px; margin-left: 8px; }
 @media (max-width: 700px) { .bemax-workspace { grid-template-columns: minmax(0, 1fr); } .bemax-workspace > .bemax-hud { height: 75vh; } }
+
+.bemax-prompt__voice { white-space: nowrap; }
+.bemax-voice-note, .bemax-voice-transcript, .bemax-voice-error { margin: 5px 0; font-size: 10px; line-height: 1.4; }
+.bemax-voice-note { color: #95a6b2; }
+.bemax-voice-transcript { color: #d7e3ed; }
+.bemax-voice-error { color: #ffb7bd; }

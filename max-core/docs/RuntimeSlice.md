@@ -8,7 +8,19 @@ The kernel's `modules` registry is independent of the Portal module catalog. It 
 
 `ProvenanceRecorder` retains independent JSON event snapshots in memory. Verification checks that dependencies refer to earlier events, that each event after the first depends on its entity's preceding event, and that a supplied replay function succeeds. The sports replay function rebuilds each game state and compares it to each recorded output. A successful result applies to the supplied log and replay function; it does not prove that omitted events never existed or provide cryptographic integrity.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:e08d72f5c30a2f127a430aa2af7d9682807c8ccb97835b73008c04be5ff43d85 -->
+
+## Sports command
+
+Submit “Create football game” in MAX-COMMAND, enter the league and teams, and confirm creation. Speech drafts the command for review. The Governor-only gateway creates the game in a request-scoped kernel, registers a universe object, emits the event, records provenance and verifies replay. The initial state is SCHEDULED; a score update moves it to ACTIVE in the Worker contract. No match or history is retained after the request. Lifecycle controls and the existing read-only catalog keep their separate behavior.
+
+Core module manifests now require structured capabilities and dependencies, a description, and declared category and status values. The old plural capability lookup continues to work. Dependency versions are exact matches. Legacy snapshots containing string-shaped module manifests must migrate those manifests before restore; snapshots without modules and existing core sports event payloads remain compatible.
+
 ## Recovery
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 `captureRuntimeSnapshot` captures registered object data and relationships, ontology definitions, module manifests, ICV descriptors, runtime statuses and optional ICV state. A stateful ICV must implement both `snapshotState` and `restoreState`. ICVs without these methods restore their registration only. Sports snapshots include games. Snapshots are rejected during ICV transitions or in-flight sports operations.
 

@@ -1,5 +1,6 @@
 export interface SportsGame {
   id: string;
+  league?: string;
   homeTeam: string;
   awayTeam: string;
   status: "SCHEDULED" | "IN_PROGRESS" | "COMPLETED";
@@ -18,10 +19,11 @@ export function createSportsGame(game: SportsGame): SportsGame {
   if (!game || typeof game.id !== "string" || !game.id.trim() ||
       typeof game.homeTeam !== "string" || !game.homeTeam.trim() ||
       typeof game.awayTeam !== "string" || !game.awayTeam.trim() ||
+      (game.league !== undefined && (typeof game.league !== "string" || !game.league.trim())) ||
       game.status !== "SCHEDULED" || !score(game.homeScore) || !score(game.awayScore))
     throw new TypeError("Invalid scheduled game");
   return { id: game.id, homeTeam: game.homeTeam, awayTeam: game.awayTeam,
-    status: game.status, homeScore: game.homeScore, awayScore: game.awayScore };
+    ...(game.league === undefined ? {} : { league: game.league }), status: game.status, homeScore: game.homeScore, awayScore: game.awayScore };
 }
 
 export function updateSportsGame(game: SportsGame, update: SportsGameUpdate): SportsGame {

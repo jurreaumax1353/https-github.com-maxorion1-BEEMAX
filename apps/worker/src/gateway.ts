@@ -1,5 +1,6 @@
 import { gateway } from "../../../services/api-gateway/src/index.js";
 import type { GatewayServices } from "../../../services/api-gateway/src/index.js";
+import { createSportsMatch } from "./icvs/sports/index.js";
 import { operationalApi } from "./operations.js";
 import { universeApi } from "./universe-api.js";
 import type { Env } from "./types.js";
@@ -16,6 +17,7 @@ export function gatewayServices(request: Request, env: Env): GatewayServices {
   const existing = async (path: string, route: typeof operationalApi): Promise<Response> =>
     (await route(asGet(request, path), env)) ?? Response.json({ error: "Service unavailable" }, { status: 503 });
   return {
+    createSportsMatch,
     domains: {
       async list() {
         const response = await existing("/api/divisions", operationalApi);

@@ -13,6 +13,7 @@ export interface ArchitectService {
 }
 
 export interface GatewayServices {
+  createSportsMatch?(match: { league: string; homeTeam: string; awayTeam: string }): Promise<unknown>;
   domains: DomainsService;
   runtime: RuntimeService;
   architect: ArchitectService;

@@ -5,6 +5,7 @@ export interface ModuleRegistry {
   unregister(id: string): void;
   get(id: string): ModuleManifest | undefined;
   list(): ModuleManifest[];
+  resolveCapability(capability: string): ModuleManifest[];
   resolveCapabilities(capability: string): ModuleManifest[];
   resolveDependencies(id: string): ModuleManifest[];
 }

@@ -21,6 +21,10 @@ describe("BEEMAX intent routing", () => {
     expect(parseIntent("Open forecasting").target).toBe("forecasting");
     expect(parseIntent("Forecast Revenue").type).toBe("simulate");
   });
+  it("opens the topology page from a command", () => {
+    expect(parseIntent("Show topology")).toMatchObject({ type: "navigate", target: "topology" });
+    expect(PortalRegistry.topology.path).toBe("/portal/twin");
+  });
   it.each([["Open MAX-SPORTS", "max-sports"], ["Go to MAX GAMES", "max-games"]] as const)(
     "%s opens the domain workspace",
     (query, target) => {
@@ -28,4 +32,10 @@ describe("BEEMAX intent routing", () => {
       expect(PortalRegistry[target].path).toMatch(/^\/portal\//);
     },
   );
+});
+
+
+it("opens the sports tool only for an explicit create-game command", () => {
+  expect(parseIntent("Create a football game.")).toMatchObject({ type: "tool", target: "max-sports" });
+  expect(parseIntent("Do not create a football game")).toMatchObject({ type: "query" });
 });

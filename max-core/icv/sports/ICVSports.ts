@@ -19,7 +19,8 @@ export class ICVSports implements ICV {
   private stopping = false;
   private readonly games = new Map<string, SportsGame>();
   private readonly pending = new Map<string, Promise<void>>();
-  constructor(readonly id = "ICV-Sports", private readonly generateId = uuid, private readonly now = Date.now) {}
+  constructor(readonly id = "ICV-Sports", private readonly generateId = uuid, private readonly now = Date.now,
+    private readonly project?: (context: KernelContext, game: SportsGame) => void) {}
 
   async initialize(context: KernelContext): Promise<void> {
     if (this.context) throw new Error("ICV-Sports already initialized");
@@ -59,6 +60,7 @@ export class ICVSports implements ICV {
     return this.serial(input.id, async () => {
       const context = this.requireContext();
       if (this.games.has(input.id)) throw new Error(`Game already exists: ${input.id}`);
+      this.project?.(context, copyJson(input));
       this.games.set(input.id, input);
       await this.emit(context, SPORTS_GAME_CREATED, { game: input });
       return copyJson(input);
@@ -69,6 +71,7 @@ export class ICVSports implements ICV {
     return this.serial(id, async () => {
       const context = this.requireContext();
       const game = updateSportsGame(this.requireGame(id), update);
+      this.project?.(context, copyJson(game));
       this.games.set(id, game);
       await this.emit(context, SPORTS_GAME_UPDATED, { game, changes: update });
       return copyJson(game);
@@ -78,6 +81,7 @@ export class ICVSports implements ICV {
     return this.serial(id, async () => {
       const context = this.requireContext();
       const game = completeSportsGame(this.requireGame(id));
+      this.project?.(context, copyJson(game));
       this.games.set(id, game);
       await this.emit(context, SPORTS_GAME_COMPLETED, { game });
       return copyJson(game);

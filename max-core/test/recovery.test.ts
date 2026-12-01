@@ -10,7 +10,7 @@ describe("runtime recovery policy", () => {
     object.team = "MAX";
     object.addRelationship({ targetId: "league-1", relationType: "member" });
     kernel.objects.register(object);
-    kernel.modules.register({ id: "sports", name: "Sports", version: "1", category: "domain", status: "ready", dependencies: [], capabilities: ["game"], domains: ["MAX-SPORTS"], routes: [] });
+    kernel.modules.register({ id: "sports", name: "Sports", version: "1", category: "FOUNDATION", status: "INSTALLED", description: "", dependencies: [], capabilities: [{ id: "game", name: "Game", description: "" }], domains: ["MAX-SPORTS"], routes: [] });
     const sports = new ICVSports();
     kernel.icvs.register(sports);
     await kernel.runtime.start(sports.id);

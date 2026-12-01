@@ -12,7 +12,8 @@ export type PortalTarget =
   | "portfolio"
   | "max-sim"
   | "max-sports"
-  | "max-games";
+  | "max-games"
+  | "topology";
 
 export type PortalIntentType = "navigate" | "query" | "simulate" | "tool";
 
