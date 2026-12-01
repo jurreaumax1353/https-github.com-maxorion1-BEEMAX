@@ -32,3 +32,6 @@ export * from "./runtime/KernelContext.js";
 export * from "./modules/ModuleManifest.js";
 export * from "./modules/ModuleRegistry.js";
 export * from "./modules/ModuleRegistryImpl.js";
+export * from "./icv/sports/SportsGame.js";
+export * from "./icv/sports/SportsEvents.js";
+export * from "./icv/sports/ICVSports.js";
