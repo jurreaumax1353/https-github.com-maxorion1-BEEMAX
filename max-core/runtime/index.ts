@@ -1,4 +1,10 @@
+import { InMemoryEventBus } from "../events/EventBus.js";
+import { InMemoryMessageRouter } from "../messages/MessageRouter.js";
 import type { RuntimeContract, Service } from "../contracts/index.js";
+import { IdentityEngine } from "../identity/IdentityEngine.js";
+import { InMemoryOntologyRegistry } from "../ontology/OntologyRegistry.js";
+import { InMemoryObjectRegistry } from "../registry/ObjectRegistry.js";
+import { ICVRegistryImpl } from "../registry/ICVRegistryImpl.js";
 /** Registration order defines dependency order. Stop order is reversed. */
 export class Services {
   private entries = new Map<string, Service>();
@@ -137,6 +143,19 @@ export class Scheduler {
   }
 }
 export class Kernel implements RuntimeContract {
+  readonly identities = new IdentityEngine();
+  readonly ontology = new InMemoryOntologyRegistry();
+  readonly objects = new InMemoryObjectRegistry();
+  readonly events = new InMemoryEventBus();
+  readonly messages = new InMemoryMessageRouter();
+  readonly icvs = new ICVRegistryImpl({
+    registry: this.objects,
+    ontology: this.ontology,
+    events: this.events,
+    messages: this.messages,
+  });
+  readonly runtime = this.icvs.runtime;
+  readonly context = this.icvs.context;
   readonly services = new Services();
   readonly scheduler = new Scheduler();
   readonly processes = new ProcessManager();

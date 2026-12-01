@@ -1,0 +1,168 @@
+import { applyD1Migrations, createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
+import { beforeAll, describe, expect, it } from "vitest";
+import type { D1Migration } from "@cloudflare/vitest-plugin";
+import { sha256 } from "../src/access";
+import worker from "../src/index";
+import type { Env } from "../src/types";
+
+const bindings = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[] };
+const origin = "http://localhost:5173";
+beforeAll(async () => {
+  await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS);
+});
+
+async function request(path: string, options: RequestInit = {}, overrides: Partial<Env> = {}) {
+  const ctx = createExecutionContext();
+  const response = await worker.fetch(
+    new Request(`https://portal.example${path}`, options),
+    { ...bindings, ...overrides },
+    ctx,
+  );
+  await waitOnExecutionContext(ctx);
+  return response;
+}
+
+describe("BEEMAX gateway boundary", () => {
+  it("keeps staff authentication, governor write permission and exact-origin checks", async () => {
+    expect((await request("/api/domains")).status).toBe(401);
+    const role = JSON.stringify([{ id: "operator", role: "Operator", tokenSha256: await sha256("test-operator") }]);
+    const denied = await request("/api/icvs/worker/start", {
+      method: "POST", headers: { Origin: origin, Authorization: "Bearer test-operator" },
+    }, { STAFF_CREDENTIALS: role });
+    expect(denied.status).toBe(403);
+    expect(denied.headers.get("Access-Control-Allow-Origin")).toBe(origin);
+    const badOrigin = await request("/api/domains", {
+      headers: { Origin: "https://untrusted.example", Authorization: "Bearer synthetic-test-token" },
+    });
+    expect(badOrigin.status).toBe(403);
+  });
+
+  it("reads actual division data and returns 404 for unknown domains", async () => {
+    const headers = { Authorization: "Bearer synthetic-test-token", Origin: origin };
+    const list = await request("/api/domains", { headers });
+    expect(list.status).toBe(200);
+    expect(list.headers.get("Access-Control-Allow-Origin")).toBe(origin);
+    expect(await list.json()).toEqual(expect.arrayContaining([expect.objectContaining({ id: "max-games", name: "MAX Games" })]));
+    const detail = await request("/api/domains/MAX-GAMES", { headers });
+    expect(await detail.json()).toMatchObject({ id: "max-games", name: "MAX Games" });
+    expect((await request("/api/domains/nonexistent", { headers })).status).toBe(404);
+    expect((await request("/api/domains", { method: "DELETE", headers })).status).toBe(405);
+  });
+
+  it("reports stored runtime data and does not claim unconfigured operations succeeded", async () => {
+    const headers = { Authorization: "Bearer synthetic-test-token" };
+    const status = await request("/api/runtime/status", { headers });
+    expect(status.status).toBe(200);
+    expect(await status.json()).toMatchObject({ source: "Stored kernel process states", processes: expect.any(Array) });
+    const legacy = await request("/api/runtime", { headers });
+    expect(legacy.status).toBe(200);
+    expect(await legacy.json()).toMatchObject({ source: "Stored kernel process states" });
+    const health = await request("/api/runtime/health", { headers });
+    expect(await health.json()).toMatchObject({ services: expect.any(Array), sampledAt: expect.any(String) });
+    const topology = await request("/api/architect/topology", { headers });
+    expect(topology.status).toBe(200);
+    expect(await topology.json()).toMatchObject({
+      schemaVersion: 1, nodes: expect.any(Array), edges: expect.any(Array), sampledAt: expect.any(String),
+    });
+    for (const [path, method] of [
+      ["/api/icvs/example/start", "POST"],
+      ["/api/simulations", "POST"],
+      ["/api/simulations/example/replay", "POST"],
+      ["/api/events", "POST"],
+      ["/api/messages", "POST"],
+      ["/api/provenance/example/verify", "POST"],
+      ["/api/assets", "POST"],
+      ["/api/architect/runtime", "GET"],
+    ]) {
+      const response = await request(path!, { method, headers });
+      expect(response.status, path).toBe(503);
+      expect(await response.json()).toMatchObject({ status: "UNCONFIGURED" });
+    }
+    const audit = await bindings.DB.prepare(
+      "SELECT actor, status FROM access_audit WHERE resource = ? AND action = 'POST' ORDER BY rowid DESC LIMIT 1",
+    ).bind("/api/icvs/example/start").first();
+    expect(audit).toMatchObject({ actor: "governor", status: 503 });
+  });
+});
+
+describe("host-bound kernel services", () => {
+  it("starts an ICV and routes events and messages through the actual kernel", async () => {
+    const { Kernel } = await import("../../../max-core/runtime/index");
+    const { gateway, kernelServices } = await import("../../../services/api-gateway/src/index");
+    const kernel = new Kernel();
+    const received: string[] = [];
+    let close: (() => void) | undefined;
+    kernel.icvs.register({
+      id: "markets", name: "Markets",
+      async initialize(context) {
+        const off = context.events.subscribe("SPORTS.RESULT", async () => { received.push("event"); });
+        const unregister = context.messages.register("markets", async () => { received.push("message"); });
+        close = () => { off(); unregister(); };
+      },
+      async execute() {},
+      async shutdown() { close?.(); },
+    });
+    const services = {
+      ...kernelServices(kernel),
+      domains: { async list() { return []; }, async get() { return null; } },
+      runtime: { async status() { return Response.json({}); }, async health() { return Response.json({}); } },
+      architect: { async topology() { return Response.json({}); } },
+    };
+    const call = (path: string, options: RequestInit = {}) =>
+      gateway.fetch(new Request(`https://portal.example${path}`, options), { services });
+    const start = await call("/api/icvs/markets/start", { method: "POST" });
+    expect(await start.json()).toMatchObject({ id: "markets", state: "RUNNING" });
+    expect((await call("/api/icvs/missing", {})).status).toBe(404);
+    const event = { id: "event-1", type: "SPORTS.RESULT", source: "sports", timestamp: 100, payload: { gameId: "1" } };
+    const message = { id: "message-1", from: "sports", to: "markets", action: "REVIEW", timestamp: 100, payload: {} };
+    expect((await call("/api/events", { method: "POST", body: JSON.stringify(event) })).status).toBe(200);
+    expect((await call("/api/messages", { method: "POST", body: JSON.stringify(message) })).status).toBe(200);
+    expect(received).toEqual(["event", "message"]);
+    expect((await call("/api/events", { method: "POST", body: JSON.stringify({ id: "invalid" }) })).status).toBe(400);
+    expect((await call("/api/events", { method: "POST", body: "x".repeat(65537) })).status).toBe(413);
+    expect((await call("/api/icvs/markets/stop", { method: "POST" })).status).toBe(200);
+    expect(kernel.runtime.status("markets").state).toBe("STOPPED");
+    const created = await call("/api/assets", { method: "POST", body: JSON.stringify({ name: "court" }) });
+    expect(created.status).toBe(201);
+    const asset = await created.json() as { identity: { id: string }; state: { name: string } };
+    expect(asset.state.name).toBe("court");
+    expect(kernel.objects.get(asset.identity.id)?.identity.type).toBe("asset");
+    expect(await (await call("/api/assets")).json()).toEqual([asset]);
+  });
+});
+
+describe("host-bound simulation service", () => {
+  it("creates a registered model, advances it and verifies real provenance", async () => {
+    const { gateway, simulationServices } = await import("../../../services/api-gateway/src/index");
+    let diverge = false;
+    const models = new Map([["counter", {
+      id: "counter", version: "1", initial: { value: 0 } as Record<string, unknown>,
+      dependencies: ["counter-v1"], confidence: 1,
+      step: (state: Readonly<Record<string, unknown>>, context: { inputs: Readonly<Record<string, unknown>> }) =>
+        ({ value: Number(state.value) + Number(context.inputs.add) + (diverge ? 1 : 0) }),
+    }]]);
+    const services = {
+      ...simulationServices(models, () => "sim-1"),
+      domains: { async list() { return []; }, async get() { return null; } },
+      runtime: { async status() { return Response.json({}); }, async health() { return Response.json({}); } },
+      architect: { async topology() { return Response.json({}); } },
+    };
+    const call = (path: string, options: RequestInit = {}) =>
+      gateway.fetch(new Request(`https://portal.example${path}`, options), { services });
+    const unknown = await call("/api/simulations", { method: "POST", body: JSON.stringify({ modelId: "missing" }) });
+    expect(unknown.status).toBe(404);
+    const created = await call("/api/simulations", { method: "POST", body: JSON.stringify({ modelId: "counter" }) });
+    expect(created.status).toBe(201);
+    expect(await created.json()).toMatchObject({ id: "sim-1", tick: 0, state: { value: 0 } });
+    expect((await call("/api/simulations/sim-1/replay", { method: "POST" })).status).toBe(409);
+    for (const add of [2, 3]) {
+      const response = await call("/api/simulations/sim-1/advance", { method: "POST", body: JSON.stringify({ inputs: { add } }) });
+      expect(response.status).toBe(200);
+    }
+    const record = await (await call("/api/provenance/sim-1")).json() as { records: unknown[] };
+    expect(record.records).toHaveLength(2);
+    expect(await (await call("/api/provenance/sim-1/verify", { method: "POST" })).json()).toEqual({ valid: true, divergence: 0 });
+    diverge = true;
+    expect(await (await call("/api/simulations/sim-1/replay", { method: "POST" })).json()).toEqual({ valid: false, divergence: 1 });
+  });
+});

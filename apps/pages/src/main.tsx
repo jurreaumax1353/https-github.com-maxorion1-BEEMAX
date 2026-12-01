@@ -31,6 +31,7 @@ import GovernorHome from "./pages/GovernorHome";
 import BemaxConsole from "./pages/BemaxConsole";
 import { BemaxSpatialHUD } from "./pages/BemaxSpatialHUD";
 import MaxSim from "./pages/MaxSim";
+import MaxSports from "./pages/MaxSports";
 import "./style.css";
 import "./hud.css";
 import "./bemax-console.css";
@@ -77,6 +78,7 @@ createRoot(document.getElementById("root")!).render(
         <Route path="portal/approvals" element={<Approvals />} />
         <Route path="portal/forecasting" element={<Forecasting />} />
         <Route path="portal/max-sim" element={<MaxSim />} />
+        <Route path="portal/domains/max-sports" element={<MaxSports />} />
         <Route path="dashboard" element={<PortalDashboard />} />
         <Route path="bemax" element={<BemaxConsole />} />
         <Route path="portfolio" element={<Portfolio />} />

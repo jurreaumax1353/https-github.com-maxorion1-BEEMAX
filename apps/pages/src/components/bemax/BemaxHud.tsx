@@ -92,7 +92,7 @@ export function BemaxHud() {
       <BemaxResponsePanel response={response} confidence={confidence} evidence={memories} loading={loading} error={error} onRetry={retryLast} />
       <div className="bemax-hud__support-panels"><BemaxMemoryPanel memories={memories} loading={memoryLoading} error={memoryError} /><BemaxToolPanel onStatus={setActiveTools} /></div>
       <p className="bemax-hud__tool-status" aria-live="polite">Tool activity: {activeTools}</p>
-      <BemaxPromptInput onSubmit={handlePrompt} loading={loading || !conversationId} />
+      <BemaxPromptInput onSubmit={handlePrompt} loading={loading} />
       <footer className="bemax-hud__footer">Navigation opens Portal pages. MAX-SIM loads a recorded scenario and does not start a new simulation.</footer>
     </section>
   );

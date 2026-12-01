@@ -3,6 +3,8 @@ import { reconcileCompensation } from "./execution.js";
 import { protectPortal, auditAccess } from "./access.js";
 import kernel from "./kernel.js";
 import { routeApi } from "./routes/api.js";
+import { isGatewayPath } from "../../../services/api-gateway/src/index.js";
+import { gatewayApi } from "./gateway.js";
 import { telemetryStatsApi } from "./routes/telemetry.js";
 import { bemaxApi, compatibilityApi } from "./bemax.js";
 import { bemaxConsoleApi } from "./routes/bemax-console.js";
@@ -73,6 +75,13 @@ export default {
         ctx.waitUntil(auditAccess(env, request, null, access.status));
         headers.forEach((value, key) => access.headers.set(key, value));
         return access;
+      }
+
+      if (isGatewayPath(path)) {
+        const response = await gatewayApi(request, env);
+        headers.forEach((value, key) => response.headers.set(key, value));
+        if (request.method !== "GET") ctx.waitUntil(auditAccess(env, request, access, response.status));
+        return response;
       }
 
       const telemetry = await telemetryStatsApi(request, env);
