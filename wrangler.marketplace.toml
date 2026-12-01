@@ -1,4 +1,4 @@
-name = "marketplace"
+name = "market-place"
 main = "apps/worker/src/marketplace-worker.ts"
 compatibility_date = "2026-04-01"
 account_id = "99960cd7f2ea8da54f2a37fa3d8beda3"
@@ -24,3 +24,4 @@ migrations_dir = "apps/worker/d1/migrations"
 
 [triggers]
 crons = ["*/5 * * * *"]
+
