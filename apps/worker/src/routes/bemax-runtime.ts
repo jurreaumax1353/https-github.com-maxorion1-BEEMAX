@@ -16,12 +16,12 @@ const json = (body: unknown, status = 200) => Response.json(body, { status, head
 
 class PortalRoutedLLMProvider implements LLMProvider {
   readonly name = "portal-provider-router";
-  constructor(private readonly env: Env, private readonly model: string, private readonly capability: string, private readonly requiredProviderId?: string) {}
+  constructor(private readonly env: Env, private readonly model: string, private readonly capability: string, private readonly requiredProviderId?: string, private readonly lineage?: { actorId: string; conversationId: string }) {}
 
   async chat(prompt: string): Promise<string> {
     const result = await routeProvider(this.env, this.capability, this.model, {
       messages: [{ role: "user", content: prompt }],
-    }, crypto.randomUUID(), this.requiredProviderId);
+    }, crypto.randomUUID(), this.requiredProviderId, this.lineage);
     if (typeof result.output === "string") return result.output;
     if (result.output && typeof result.output === "object" && "text" in result.output && typeof result.output.text === "string") return result.output.text;
     throw new Error("Configured inference provider returned no text output");
@@ -47,12 +47,14 @@ export async function handleBemaxChat(request: Request, env: Env): Promise<Respo
   }
 
   const configs = providerConfig(env);
-  const configured = configs.find((provider) => provider.type === "beemax") ??
-    configs.find((provider) => provider.enabled && provider.credentialConfigured && provider.models.length &&
-      (provider.capabilities.includes("reasoning") || provider.capabilities.includes("chat")));
+  const configured = env.BEEMAX_REASONING_PROVIDER === "workers-ai"
+    ? configs.find((provider) => provider.type === "workers-ai")
+    : configs.find((provider) => provider.type === "beemax") ??
+      configs.find((provider) => provider.enabled && provider.credentialConfigured && provider.models.length &&
+        (provider.capabilities.includes("reasoning") || provider.capabilities.includes("chat")));
   if (!configured || !configured.enabled || !configured.credentialConfigured ||
     !(configured.capabilities.includes("reasoning") || configured.capabilities.includes("chat")) ||
-    (configured.type === "beemax" ? !env.BEEMAX_MODEL : !env.INTELLIGENCE_GATEWAY))
+    (configured.type === "workers-ai" ? false : configured.type === "beemax" ? !env.BEEMAX_MODEL : !env.INTELLIGENCE_GATEWAY))
     return json({ error: "No reasoning provider is configured" }, 503);
 
   try {
@@ -66,7 +68,9 @@ export async function handleBemaxChat(request: Request, env: Env): Promise<Respo
     const retrieval = new MemoryRetrievalService(memoryRepository);
     const memories = await retrieval.retrieve(body.message, identity.id, 100);
     const provider = new PortalRoutedLLMProvider(env, configured.models[0]!,
-      configured.capabilities.includes("reasoning") ? "reasoning" : "chat", configured.type === "beemax" ? configured.id : undefined);
+      configured.capabilities.includes("reasoning") ? "reasoning" : "chat",
+      configured.type === "beemax" || configured.type === "workers-ai" ? configured.id : undefined,
+      { actorId: identity.id, conversationId: conversation.id });
     const reasoner = new ContextReasoner(provider);
     const runtime = new BemaxRuntime(reasoner, new MemoryConsolidator(identity.id));
 
