@@ -4,7 +4,7 @@ import { canonical, object, text } from "../../../uss/contracts";
 import { bounded, fail } from "./substrate";
 import { isBemaxInferenceCompleted } from "../../../max-core/events/BemaxInference.js";
 import { FREE_TIER_BUDGET, WorkersAINeuronLedger } from "./bemax/providers/workers-ai-budget.js";
-import { inferWorkersAI } from "./bemax/providers/workers-ai-inference.js";
+import { inferWorkersAI, WorkersAIInferenceError } from "./bemax/providers/workers-ai-inference.js";
 export type ProviderState =
   | "CONNECTED"
   | "DEGRADED"
@@ -330,11 +330,16 @@ export async function routeProvider(
            result.inferenceEvent.payload.model_version !== result.modelVersion ||
            result.inferenceEvent.payload.checkpoint_sha256 !== result.checkpointSha256))
         throw new Error("Invalid BEEMAX inference telemetry");
-    } catch {
+    } catch (error) {
       await observe(env, p, "failure", "DEGRADED", operationId, {
         capability,
         model,
         reason: "Provider request failed; routing to next eligible adapter.",
+        ...(p.type === "workers-ai" && error instanceof WorkersAIInferenceError ? {
+          failureStage: error.stage,
+          failureType: error.failureType,
+          ...(error.upstreamHttpStatus === undefined ? {} : { upstreamHttpStatus: error.upstreamHttpStatus }),
+        } : {}),
       });
       continue;
     }
