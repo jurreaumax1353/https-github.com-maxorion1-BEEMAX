@@ -73,6 +73,30 @@ describe("Workers AI BEEMAX chat", () => {
     expect(owned).not.toHaveBeenCalled();
     expect(await bindings.DB.prepare("SELECT status FROM beemax_call_accounting WHERE run_id = ?").bind(id).first()).toEqual({ status: "uncertain" });
     expect(await bindings.DB.prepare("SELECT neurons FROM workers_ai_neuron_reservations WHERE operation_id = (SELECT call_id FROM beemax_call_accounting WHERE run_id = ?)").bind(id).first()).toBeTruthy();
+    const failure = await bindings.DB.prepare(`SELECT metadata FROM provider_observations WHERE kind = 'failure' AND operation_id =
+      (SELECT call_id FROM beemax_call_accounting WHERE run_id = ?)`).bind(id).first<{ metadata: string }>();
+    expect(JSON.parse(failure!.metadata)).toMatchObject({ failureStage: "inference", failureType: "ProviderRequestError", upstreamHttpStatus: 503 });
+    expect(failure!.metadata).not.toContain("private detail");
+  });
+
+  it.each([
+    { name: "non-JSON upstream errors", send: () => Promise.resolve(new Response("private upstream detail", { status: 401 })), status: 401, type: "ProviderRequestError" },
+    { name: "network failures", send: () => Promise.reject(new TypeError("private network detail")), status: undefined, type: "TypeError" },
+    { name: "mismatched model responses", send: () => Promise.resolve(Response.json({ model: "unexpected", choices: [{ message: { content: "Answer" } }] })), status: undefined, type: "Error" },
+  ])("records safe diagnostics for $name", async ({ name, send, status, type }) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(send);
+    const { id } = await (await call("/api/bemax/conversations", {})).json() as { id: string };
+    const response = await call("/api/bemax/chat", { conversationId: id, message: "Hello" });
+    expect(response.status).toBe(503);
+    expect(JSON.stringify(await response.json())).not.toContain("private");
+    const failure = await bindings.DB.prepare(`SELECT metadata FROM provider_observations WHERE kind = 'failure' AND operation_id =
+      (SELECT call_id FROM beemax_call_accounting WHERE run_id = ?)`).bind(id).first<{ metadata: string }>();
+    const metadata = JSON.parse(failure!.metadata);
+    expect(metadata.failureStage).toBe(name === "mismatched model responses" ? "validation" : "inference");
+    expect(metadata.failureType).toBe(type);
+    expect(metadata.upstreamHttpStatus).toBe(status);
+    expect(failure!.metadata).not.toContain("private");
+    expect(await bindings.DB.prepare("SELECT status FROM beemax_call_accounting WHERE run_id = ?").bind(id).first()).toEqual({ status: "uncertain" });
   });
 
   it("never routes unrelated provider requests to Workers AI as an implicit fallback", async () => {

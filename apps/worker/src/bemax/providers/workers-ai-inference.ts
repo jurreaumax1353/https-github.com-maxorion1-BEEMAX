@@ -2,6 +2,13 @@ import type { Env } from "../../types.js";
 import { WorkersAIProvider } from "./workers-ai.js";
 import { FREE_TIER_BUDGET, neuronReservation, WorkersAINeuronLedger } from "./workers-ai-budget.js";
 import type { ProviderMessage } from "./provider.js";
+import { ProviderRequestError } from "./provider.js";
+
+export class WorkersAIInferenceError extends Error {
+  constructor(readonly stage: "initialization" | "inference" | "validation" | "accounting", readonly failureType: string, readonly upstreamHttpStatus?: number) {
+    super("Workers AI inference is unavailable");
+  }
+}
 
 /** Runs an explicitly selected Free-plan request behind a persistent, conservative reservation. */
 export async function inferWorkersAI(
@@ -38,9 +45,12 @@ export async function inferWorkersAI(
     reconciledAt: null, displayLabel: "Reserved neurons", hideInUi: true,
   });
   const start = Date.now();
+  let stage: WorkersAIInferenceError["stage"] = "initialization";
   try {
     const provider = new WorkersAIProvider(env.CLOUDFLARE_ACCOUNT_ID, env.CLOUDFLARE_API_TOKEN);
+    stage = "inference";
     const result = await provider.generate({ model, messages: messages as ProviderMessage[], maxTokens });
+    stage = "validation";
     if (result.model !== model) throw new Error("Workers AI returned a different model");
     const promptTokens = result.usage?.inputTokens;
     const completionTokens = result.usage?.outputTokens;
@@ -50,6 +60,7 @@ export async function inferWorkersAI(
     // Keep the original reservation if usage is missing or inconsistent. Settlement and
     // accounting commit together, so a storage failure cannot make a call look uncharged.
     const settled = usageValid ? neuronReservation(model, promptTokens, completionTokens) : reserved;
+    stage = "accounting";
     await env.DB.batch([
       env.DB.prepare("UPDATE workers_ai_neuron_reservations SET neurons = ? WHERE operation_id = ? AND neurons = ?")
         .bind(settled, operationId, reserved),
@@ -59,9 +70,15 @@ export async function inferWorkersAI(
           usageValid ? promptTokens + completionTokens : null, settled, day, operationId),
     ]);
     return { providerId: "workers-ai", operationId, costUsd: 0, output: { text: result.text } };
-  } catch {
+  } catch (error) {
     await env.DB.prepare("UPDATE beemax_call_accounting SET status='uncertain', latency_ms=? WHERE call_id=?")
       .bind(Date.now() - start, operationId).run();
-    throw new Error("Workers AI inference is unavailable");
+    const status = error instanceof ProviderRequestError && typeof error.status === "number" &&
+      Number.isInteger(error.status) && error.status >= 400 && error.status <= 599 ? error.status : undefined;
+    // Never persist arbitrary exception messages or names: they may contain credentials or prompt data.
+    const errorName = error instanceof Error ? error.name : "";
+    const failureType = ["TypeError", "RangeError", "SyntaxError", "AbortError", "TimeoutError", "ProviderRequestError"].includes(errorName)
+      ? errorName : "Error";
+    throw new WorkersAIInferenceError(stage, failureType, status);
   }
 }
