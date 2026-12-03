@@ -4,6 +4,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
 import type { Env } from "../src/types";
 import { routeProvider } from "../src/providers";
+import { ConversationRepository } from "../src/bemax/conversation/repository";
+import { ContextReasoner } from "../src/bemax/reasoning/context-reasoner";
 
 const bindings = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[] };
 const model = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
@@ -25,6 +27,38 @@ async function call(path: string, body: unknown, extra: Partial<Env> = {}, autho
 }
 
 describe("Workers AI BEEMAX chat", () => {
+  it("bounds prior conversation content and excludes system messages", async () => {
+    const chat = vi.fn(async (_prompt: string) => "Synthetic response");
+    const reasoner = new ContextReasoner({ chat, summarize: chat, embed: async () => [] });
+    const history = Array.from({ length: 8 }, (_, index) => ({ role: "user" as const, content: `message-${index} ` + "x".repeat(1200) }));
+    await reasoner.reason("Hello", [], [], [...history, { role: "system", content: "private system instruction" }]);
+    const prompt = chat.mock.calls[0][0];
+    expect(prompt).not.toContain("message-1 ");
+    expect(prompt).toContain("message-2 ");
+    expect(prompt).toContain("message-7 ");
+    expect(prompt).not.toContain("private system instruction");
+    expect(prompt).not.toContain("x".repeat(1001));
+  });
+
+  it("passes bounded conversation history from the owner when continuing a chat", async () => {
+    const prompts: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      prompts.push(body.messages[0].content);
+      return Response.json({ model, choices: [{ message: { content: "A synthetic reply" } }], usage: { prompt_tokens: 20, completion_tokens: 5 } });
+    });
+    const repository = new ConversationRepository(bindings.DB);
+    const other = await repository.create({ ownerId: "another-owner" });
+    await repository.append({ conversationId: other.id, ownerId: "another-owner", role: "user", content: "another owner's private message" });
+    const { id } = await (await call("/api/bemax/conversations", {})).json() as { id: string };
+    expect((await call("/api/bemax/chat", { conversationId: id, message: "Would you like to play a game?" })).status).toBe(200);
+    expect((await call("/api/bemax/chat", { conversationId: id, message: "Let's play" })).status).toBe(200);
+    expect(prompts[0]).toContain("Greetings, conversation and games do not require retrieved context");
+    expect(prompts[1]).toContain("Would you like to play a game?");
+    expect(prompts[1]).toContain("A synthetic reply");
+    expect(prompts[1]).not.toContain("another owner's private message");
+  });
+
   it("routes an authenticated owned conversation through Workers AI with durable accounting", async () => {
     const send = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
       expect(String(url)).toBe(`https://api.cloudflare.com/client/v4/accounts/${"a".repeat(32)}/ai/v1/chat/completions`);

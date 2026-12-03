@@ -33,7 +33,7 @@ export async function boundedJson(response: Response, limit = 262144): Promise<u
 
 /** Search is explicitly requested by the user and sent only to the configured binding. */
 export async function searchWeb(env: Env, query: string): Promise<WebSource[]> {
-  if (!env.BEEMAX_WEB_SEARCH) throw new Error("Web search is not configured");
+  if (!env.BEEMAX_WEB_SEARCH) throw new Error("Web search is not configured. Turn off 'Search the web for answers' to chat without it.");
   const text = query.trim();
   if (!text || text.length > 400) throw new Error("Web search queries must be 1–400 characters");
   const response = await env.BEEMAX_WEB_SEARCH.fetch("https://beemax-web.internal/search", {

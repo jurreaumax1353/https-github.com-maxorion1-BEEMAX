@@ -90,6 +90,6 @@ describe("owned model and opt-in web search", () => {
   });
   it("rejects nonpublic or executable links and missing search bindings", async () => {
     for (const url of ["https://localhost/x", "https://127.0.0.1/x", "https://service.internal/x", "javascript:alert(1)", "http://example.org/x"]) expect(publicWebUrl(url)).toBeUndefined();
-    await expect(searchWeb({} as Env, "hello")).rejects.toThrow("not configured");
+    await expect(searchWeb({} as Env, "hello")).rejects.toThrow("Turn off 'Search the web for answers'");
   });
 });

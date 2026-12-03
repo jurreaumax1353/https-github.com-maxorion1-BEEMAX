@@ -62,6 +62,7 @@ export async function handleBemaxChat(request: Request, env: Env): Promise<Respo
     const conversation = await conversationRepository.get(body.conversationId, identity.id);
     if (!conversation) return json({ error: "Conversation not found" }, 404);
     const webSources = body.webSearch === true ? await searchWeb(env, body.message) : [];
+    const recentHistory = await conversationRepository.messages(conversation.id, identity.id, 6);
 
     const graph = new MemoryGraph(env.DB);
     const memoryRepository = new D1MemoryRepository(env.DB);
@@ -75,7 +76,7 @@ export async function handleBemaxChat(request: Request, env: Env): Promise<Respo
     const runtime = new BemaxRuntime(reasoner, new MemoryConsolidator(identity.id));
 
     await conversationRepository.append({ conversationId: conversation.id, ownerId: identity.id, role: "user", content: body.message });
-    const result = await runtime.process({ conversationId: conversation.id, message: body.message }, memories, webSources);
+    const result = await runtime.process({ conversationId: conversation.id, message: body.message }, memories, webSources, recentHistory);
 
     // Persist only the memories derived by this turn and then link them within this owner's graph.
     const history = await conversationRepository.messages(conversation.id, identity.id, 2);
