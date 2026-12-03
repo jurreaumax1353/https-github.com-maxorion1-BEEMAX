@@ -14,7 +14,9 @@ export class WorkersAIProvider implements AIProvider {
     }
     const baseUrl = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1`;
     const safeFetch: FetchLike = async (resource, init) => {
-      const response = await fetcher(resource, { ...init, redirect: "error" });
+      // Workers with this compatibility date reject "error" before sending a request.
+      // Manual mode keeps credentials off redirect destinations; non-2xx responses fail below.
+      const response = await fetcher(resource, { ...init, redirect: "manual" });
       if (!response.ok) {
         try { await response.body?.cancel(); } catch { /* Keep the upstream status. */ }
         throw new ProviderRequestError(`Provider request failed (${response.status})`, response.status);
