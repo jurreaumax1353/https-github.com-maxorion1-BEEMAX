@@ -48,7 +48,7 @@ export default {
   async fetch(request: Request, env: SearchEnv): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname !== "/search" || request.method !== "POST") return Response.json({ error: "Not found" }, { status: 404 });
-    if (!env.BRAVE_SEARCH_API_KEY) return Response.json({ error: "Web search not configured" }, { status: 503 });
+    if (!env.BRAVE_SEARCH_API_KEY?.trim()) return Response.json({ error: "Web search not configured", code: "BRAVE_SEARCH_NOT_CONFIGURED" }, { status: 503 });
     const length = Number(request.headers.get("Content-Length") ?? 0);
     if (length > 2048) return Response.json({ error: "Request too large" }, { status: 413 });
     let payload: unknown;
@@ -60,6 +60,7 @@ export default {
     upstream.searchParams.set("q", query.trim()); upstream.searchParams.set("count", "5");
     try {
       const response = await fetch(upstream, { headers: { Accept: "application/json", "X-Subscription-Token": env.BRAVE_SEARCH_API_KEY }, signal: AbortSignal.timeout(8000), redirect: "manual" });
+      if (response.status === 401 || response.status === 403) return Response.json({ error: "Web search unavailable", code: "BRAVE_SEARCH_AUTH_FAILED" }, { status: 503 });
       if (!response.ok) throw new Error("Search provider failed");
       const data = await boundedJson(response);
       const candidates = (data as { web?: { results?: unknown } })?.web?.results;

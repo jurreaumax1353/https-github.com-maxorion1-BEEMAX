@@ -61,7 +61,13 @@ Cloudflare documents a Workers Free limit of one Browser Run Quick Action per 10
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-Search runs only after Portal authentication and conversation ownership checks. The search service requires `BRAVE_SEARCH_API_KEY`; missing search configuration returns an error. Page text is untrusted evidence and source links do not independently establish that an answer is correct. This is bounded extraction of search results, not unrestricted interactive browsing.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:0879765d2034712798b9d24305e3e31af400a46b26e2a98378b16ed21f4b6700 -->
+
+Search runs only after Portal authentication and conversation ownership checks. The search service requires `BRAVE_SEARCH_API_KEY`; missing search configuration returns an error. For setup and recovery steps, see [Web search setup](WEB-SEARCH-SETUP.md). Page text is untrusted evidence and source links do not independently establish that an answer is correct. This is bounded extraction of search results, not unrestricted interactive browsing.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

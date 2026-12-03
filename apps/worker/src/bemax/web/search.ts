@@ -33,13 +33,25 @@ export async function boundedJson(response: Response, limit = 262144): Promise<u
 
 /** Search is explicitly requested by the user and sent only to the configured binding. */
 export async function searchWeb(env: Env, query: string): Promise<WebSource[]> {
-  if (!env.BEEMAX_WEB_SEARCH) throw new Error("Web search is not configured. Turn off 'Search the web for answers' to chat without it.");
+  if (!env.BEEMAX_WEB_SEARCH) throw new Error("Web search is not configured. An administrator must set up the Brave Search service and API key. Turn off 'Search the web for answers' to chat without it.");
   const text = query.trim();
   if (!text || text.length > 400) throw new Error("Web search queries must be 1–400 characters");
-  const response = await env.BEEMAX_WEB_SEARCH.fetch("https://beemax-web.internal/search", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: text }), signal: AbortSignal.timeout(22000),
-  });
-  if (!response.ok) throw new Error("Web search is unavailable");
+  let response: Response;
+  try {
+    response = await env.BEEMAX_WEB_SEARCH.fetch("https://beemax-web.internal/search", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: text }), signal: AbortSignal.timeout(22000),
+    });
+  } catch { throw new Error("Web search is unavailable. Turn off 'Search the web for answers' to chat without it."); }
+  if (!response.ok) {
+    let code: unknown;
+    if (response.status === 503) {
+      try { code = (await boundedJson(response, 2048) as { code?: unknown })?.code; } catch { /* Use the generic error. */ }
+    }
+    const recovery = "Turn off 'Search the web for answers' to chat without it.";
+    if (code === "BRAVE_SEARCH_NOT_CONFIGURED") throw new Error(`Web search needs a Brave Search API key. ${recovery}`);
+    if (code === "BRAVE_SEARCH_AUTH_FAILED") throw new Error(`Brave Search rejected the request. Check the search service API key and access. ${recovery}`);
+    throw new Error(`Web search is unavailable. ${recovery}`);
+  }
   const result = await boundedJson(response);
   if (!result || typeof result !== "object" || !Array.isArray((result as { results?: unknown }).results))
     throw new Error("Invalid web search response");
