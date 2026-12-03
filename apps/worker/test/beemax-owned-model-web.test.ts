@@ -90,6 +90,39 @@ describe("owned model and opt-in web search", () => {
   });
   it("rejects nonpublic or executable links and missing search bindings", async () => {
     for (const url of ["https://localhost/x", "https://127.0.0.1/x", "https://service.internal/x", "javascript:alert(1)", "http://example.org/x"]) expect(publicWebUrl(url)).toBeUndefined();
-    await expect(searchWeb({} as Env, "hello")).rejects.toThrow("Turn off 'Search the web for answers'");
+    await expect(searchWeb({} as Env, "hello")).rejects.toThrow("set up the Brave Search service and API key");
+  });
+
+  it("surfaces safe search recovery instructions and allows a retry without search", async () => {
+    const model = vi.fn(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(init.body as string);
+      return Response.json({ providerId: body.providerId, operationId: body.operationId, costUsd: 0,
+        output: { text: "Hello" }, modelVersion: "0.1.0", checkpointSha256: "a".repeat(64),
+        inferenceEvent: { id: "evt", type: "bemax.inference.completed", source: "beemax-model", version: "1.0.0",
+          timestamp: 1, entityId: body.operationId, dependencies: [], payload: { model_version: "0.1.0", checkpoint_sha256: "a".repeat(64), latency_ms: 1, prompt_tokens: 2, completion_tokens: 3 } } });
+    });
+    let result: Response = Response.json({ code: "BRAVE_SEARCH_NOT_CONFIGURED", error: "private upstream text" }, { status: 503 });
+    const search = vi.fn(async () => result);
+    const extra = { INTELLIGENCE_PROVIDERS: config, BEEMAX_MODEL: { fetch: model } as unknown as Fetcher,
+      BEEMAX_WEB_SEARCH: { fetch: search } as unknown as Fetcher };
+    const { id } = await (await call("/api/bemax/conversations", {}, extra)).json() as { id: string };
+    const attempt = () => call("/api/bemax/chat", { conversationId: id, message: "Hello", webSearch: true }, extra);
+    const missing = await attempt();
+    expect(missing.status).toBe(503);
+    expect(await missing.json()).toEqual({ error: "Web search needs a Brave Search API key. Turn off 'Search the web for answers' to chat without it." });
+    expect(model).not.toHaveBeenCalled();
+    result = Response.json({ code: "BRAVE_SEARCH_AUTH_FAILED", error: "private upstream text" }, { status: 503 });
+    expect(await (await attempt()).json()).toEqual({ error: "Brave Search rejected the request. Check the search service API key and access. Turn off 'Search the web for answers' to chat without it." });
+    result = Response.json({ code: "UNKNOWN", error: "private upstream text" }, { status: 503 });
+    expect(await (await attempt()).json()).toEqual({ error: "Web search is unavailable. Turn off 'Search the web for answers' to chat without it." });
+    result = new Response("x".repeat(2049), { status: 503 });
+    expect(await (await attempt()).json()).toEqual({ error: "Web search is unavailable. Turn off 'Search the web for answers' to chat without it." });
+    search.mockRejectedValueOnce(new Error("private binding failure"));
+    expect(await (await attempt()).json()).toEqual({ error: "Web search is unavailable. Turn off 'Search the web for answers' to chat without it." });
+    expect(model).not.toHaveBeenCalled();
+    const retry = await call("/api/bemax/chat", { conversationId: id, message: "Hello", webSearch: false }, extra);
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toMatchObject({ response: "Hello" });
+    expect(model).toHaveBeenCalledOnce();
   });
 });

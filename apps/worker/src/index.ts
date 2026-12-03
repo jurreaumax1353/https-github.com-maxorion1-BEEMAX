@@ -1,6 +1,10 @@
 import { captureIntelligence } from "./universe-api.js";
 import { reconcileCompensation } from "./execution.js";
 import { protectPortal, auditAccess } from "./access.js";
+import { auditSecurityDenial } from "./security-audit.js";
+import { escalationPolicies } from "../../../services/security/escalation-policies.js";
+import { D1EscalationRepository } from "../../../services/security/d1-escalation-repository.js";
+import { runEscalationWorker } from "../../../services/security/escalation-worker.js";
 import kernel from "./kernel.js";
 import { routeApi } from "./routes/api.js";
 import { isGatewayPath } from "../../../services/api-gateway/src/index.js";
@@ -15,10 +19,21 @@ export { ProductFactoryActor } from "./factory.js";
 export { MicrokernelProcessActor } from "./kernel.js";
 export { InstantSpaceDurableObject } from "./InstantSpaceDurableObject.js";
 
+async function withAuthorizationCode(request: Request, response: Response): Promise<Response> {
+  const path = new URL(request.url).pathname;
+  if (![401, 403].includes(response.status) || !/^\/api\/(?:workflows|security)(?:\/|$)/.test(path)) return response;
+  const body = await response.clone().json().catch(() => ({})) as { error?: unknown };
+  const message = typeof body.error === "string" ? body.error : "Access denied";
+  const code = response.status === 401 ? "AUTH_001" : /^\/api\/workflows\/requeue\//.test(path) ? "AUTHZ_003" : "AUTHZ_002";
+  return Response.json({ ...body, code, message, correlationId: crypto.randomUUID() }, { status: response.status, headers: response.headers });
+}
+
 export default {
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(captureIntelligence(env));
     ctx.waitUntil(reconcileCompensation(env));
+    if (Object.keys(escalationPolicies).length > 0) ctx.waitUntil(runEscalationWorker(new D1EscalationRepository(env.DB), escalationPolicies)
+      .then((result) => { if (result.errors) console.error("Some security escalations failed", { count: result.errors }); }));
     ctx.waitUntil((async () => {
       if (!env.FACTORY_ACTOR) return;
       const ideas = await env.DB.prepare(
@@ -73,20 +88,24 @@ export default {
       const access = await protectPortal(request, env);
       if (access instanceof Response) {
         ctx.waitUntil(auditAccess(env, request, null, access.status));
-        headers.forEach((value, key) => access.headers.set(key, value));
-        return access;
+        ctx.waitUntil(auditSecurityDenial(env, request, access.status).catch(() => console.error("Security audit write failed")));
+        const denial = await withAuthorizationCode(request, access);
+        headers.forEach((value, key) => denial.headers.set(key, value));
+        return denial;
       }
 
       if (isGatewayPath(path)) {
         const response = await gatewayApi(request, env);
         headers.forEach((value, key) => response.headers.set(key, value));
         if (request.method !== "GET") ctx.waitUntil(auditAccess(env, request, access, response.status));
+        if (response.status === 401 || response.status === 403) ctx.waitUntil(auditSecurityDenial(env, request, response.status).catch(() => console.error("Security audit write failed")));
         return response;
       }
 
       const telemetry = await telemetryStatsApi(request, env);
       if (telemetry) {
         ctx.waitUntil(auditAccess(env, request, access, telemetry.status));
+        if (telemetry.status === 401 || telemetry.status === 403) ctx.waitUntil(auditSecurityDenial(env, request, telemetry.status).catch(() => console.error("Security audit write failed")));
         headers.forEach((value, key) => telemetry.headers.set(key, value));
         return telemetry;
       }
@@ -100,6 +119,7 @@ export default {
         if (access.role === "Automation") {
           const response = Response.json({ error: "Staff sign-in required" }, { status: 403, headers });
           ctx.waitUntil(auditAccess(env, request, null, response.status));
+          ctx.waitUntil(auditSecurityDenial(env, request, response.status).catch(() => console.error("Security audit write failed")));
           return response;
         }
         const response = await streamTokenApi(env);
@@ -131,7 +151,9 @@ export default {
           : !path.startsWith("/api/") || path.startsWith("/api/kernel/")
             ? await kernel.fetch(request, env, ctx) : await routeApi(request, env));
       if (request.method !== "GET") ctx.waitUntil(auditAccess(env, request, access, upstream.status));
-      const response = new Response(upstream.body, upstream);
+      if (upstream.status === 401 || upstream.status === 403) ctx.waitUntil(auditSecurityDenial(env, request, upstream.status).catch(() => console.error("Security audit write failed")));
+      const enriched = await withAuthorizationCode(request, upstream);
+      const response = new Response(enriched.body, enriched);
       response.headers.delete("Access-Control-Allow-Origin");
       headers.forEach((value, key) => response.headers.set(key, value));
       return response;

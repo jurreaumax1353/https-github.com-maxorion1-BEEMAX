@@ -5,6 +5,9 @@ import { BrowserRouter, Routes, Route, Link, Navigate, Outlet } from "react-rout
 import { GovernorLayout, useGovernor } from "./layouts/GovernorLayout";
 import { MainLayout } from "./layouts/MainLayout";
 import PortalDashboard from "./pages/PortalDashboard";
+import MissionControlPage from "./pages/mission-control/MissionControlPage";
+import HistoricalWorkflowDetailView from "./pages/mission-control/HistoricalWorkflowDetailView";
+import SecurityDashboard from "./pages/mission-control/SecurityDashboard";
 import Portfolio from "./pages/Portfolio";
 import Pipeline from "./pages/Pipeline";
 import Products from "./pages/Products";
@@ -60,7 +63,15 @@ createRoot(document.getElementById("root")!).render(
       <Route path="hud" element={<BemaxSpatialHUD />} />
       <Route element={<MainLayout />}>
         <Route index element={<RoleHome />} />
+        <Route path="assistant" element={<Navigate to="/portal/bemax" replace />} />
+        <Route path="domains" element={<Navigate to="/portal/ecosystem" replace />} />
+        <Route path="architect" element={<Navigate to="/beemax/architect" replace />} />
+        <Route path="mission-control" element={<Navigate to="/portal/mission-control" replace />} />
+        <Route path="mission-control/history/:workflowId" element={<GovernorOnly><HistoricalWorkflowDetailView /></GovernorOnly>} />
+        <Route path="governor" element={<Navigate to="/portal/mission-control" replace />} />
+        <Route path="governor/security" element={<GovernorOnly><SecurityDashboard /></GovernorOnly>} />
         <Route path="portal/dashboard" element={<PortalDashboard />} />
+        <Route path="portal/mission-control" element={<GovernorOnly><MissionControlPage /></GovernorOnly>} />
         <Route path="portal/bemax" element={<BEEMAXHome />} />
         <Route path="portal/products" element={<Products />} />
         <Route path="portal/products/:id" element={<ProductDetail />} />

@@ -5,6 +5,26 @@ import webGateway from "../src/bemax-web-gateway";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("private BEEMAX gateways", () => {
+  it("reports missing or rejected Brave credentials without exposing upstream errors", async () => {
+    const fetchMock = vi.fn(async () => new Response("synthetic-key: upstream detail", { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const request = () => new Request("https://binding.internal/search", { method: "POST", body: JSON.stringify({ query: "hello" }) });
+    for (const key of [undefined, "   "]) {
+      const response = await webGateway.fetch(request(), { BRAVE_SEARCH_API_KEY: key });
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({ code: "BRAVE_SEARCH_NOT_CONFIGURED" });
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    for (const status of [401, 403, 429]) {
+      fetchMock.mockResolvedValueOnce(new Response("synthetic-key: upstream detail", { status }));
+      const response = await webGateway.fetch(request(), { BRAVE_SEARCH_API_KEY: "synthetic-key" });
+      expect(response.status).toBe(503);
+      const data = await response.text();
+      expect(data).not.toContain("synthetic-key");
+      expect(data).not.toContain("upstream detail");
+      expect(JSON.parse(data).code).toBe(status === 429 ? undefined : "BRAVE_SEARCH_AUTH_FAILED");
+    }
+  });
   it("uses the fixed search index and rejects unsafe result links", async () => {
     const fetchMock = vi.fn(async (_url: URL, options: RequestInit) => {
       expect(options.redirect).toBe("manual");

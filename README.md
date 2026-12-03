@@ -96,7 +96,14 @@ Required secrets:
 
 The repository documentation is organized as follows:
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:0ea41c68080f58d5d5922cf9f32f3e73a33be8e0541e028c14424bd2f900c1f6 -->
+
 - `docs/architecture/README.md` — architecture overview and source-of-truth document set
+- [`docs/MAX_ECOSYSTEM_OVERVIEW.md`](docs/MAX_ECOSYSTEM_OVERVIEW.md) — BEEMAX and Portal-OS1 ecosystem overview and organising map
+
+<!-- /coderabbit-ai-generated:v1 -->
 - `docs/PORTAL_OS1_ARCHITECTURE_AUTHORITY.md` — architecture authority and review criteria
 <!-- coderabbit-ai-generated:v1 -->
 
