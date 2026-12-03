@@ -28,6 +28,7 @@ export interface Env {
   MICROKERNEL_ACTOR?: DurableObjectNamespace;
   ALLOWED_ORIGINS?: string;
   GOVERNOR_API_TOKEN?: string;
+  WORKFLOW_CURSOR_SIGNING_KEY?: string;
   CF_STREAM_ACCOUNT_ID?: string;
   CF_STREAM_VIDEO_UID?: string;
   CF_STREAM_CUSTOMER_CODE?: string;

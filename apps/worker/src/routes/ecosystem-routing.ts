@@ -3,15 +3,19 @@ import sportsModule from "../../../../registries/modules/max-sport.json";
 import icvIndex from "../../../../registries/icvs/index.json";
 import researchIcv from "../../../../registries/icvs/research-icv.json";
 import reportWorkflow from "../../../../registries/workflows/report-generation.json";
+import topology from "../../../../registries/topology/topology.json";
+import { validateTopology } from "../../../../runtime/topology/validate.js";
 import { readObject } from "../customer-auth.js";
 import type { StaffIdentity } from "../access.js";
 
 /** Declarations are not runtime registrations or permission grants. */
 export function declaredRegistries() {
+  validateTopology(topology);
   return {
     modules: moduleIndex.modules.map((id) => id === sportsModule.id ? sportsModule : { id, status: "not-described", health: { status: "unknown" } }),
     icvs: icvIndex.icvs.map((id) => id === researchIcv.id ? researchIcv : { id, status: "not-described" }),
     workflows: [reportWorkflow],
+    topology,
   };
 }
 
