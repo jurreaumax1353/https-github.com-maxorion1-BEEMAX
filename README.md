@@ -184,4 +184,4 @@ See the project docs and architecture requirements before introducing changes. T
 
 Portal-OS1 is the operating system layer for the MAX Institute ecosystem: a governed runtime for intelligence, identity, simulation, operations, and secure deployment. It is designed to preserve lineage, auditability, and recovery while operationalizing a living, measurable universe.
 For Workers AI setup, see docs/bemax/workers-ai-setup.md..
-MAX !THE FUTURE, IS RIGHT NOW !
+MAX !THE FUTURE, IS RIGHT NOW.
