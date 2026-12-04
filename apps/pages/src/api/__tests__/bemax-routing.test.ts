@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseIntent } from "../../bemax/routing/intent-parser";
 import { PortalRegistry } from "../../bemax/routing/registry";
+import { projectCommand } from "../../bemax/routing/project-command";
 import { researchExecutionCommand, researchWorkflowCommand } from "../../bemax/routing/research-command";
 
 describe("BEEMAX intent routing", () => {
@@ -64,4 +65,12 @@ it.each([
 ] as const)("routes %s to the requested workspace", (query, target, path) => {
   expect(parseIntent(query)).toMatchObject({ type: "navigate", target });
   expect(PortalRegistry[target].path).toBe(path);
+});
+
+
+it("requires an explicit domain project command",()=>{
+  expect(projectCommand('Create MAX-GAMES project: Project Atlas')).toEqual({name:"Project Atlas",module:"max-games"});
+  expect(projectCommand('Create a MAX-SPORTS project: "Research regulations"')).toEqual({name:"Research regulations",module:"max-sport"});
+  expect(projectCommand('Do not create MAX-GAMES project: Atlas')).toBeNull();
+  expect(projectCommand('Create a project: Atlas')).toBeNull();
 });

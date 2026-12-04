@@ -14,6 +14,7 @@ const selected = {
   "/runtime/workflows/{workflowId}": ["get"],
   "/runtime/workflows/{workflowId}/resolve": ["post"],
   "/runtime/workflows/{workflowId}/complete": ["post"],
+  "/runtime/workflows/{workflowId}/start": ["post"],
   "/assignments": ["post"],
   "/assignments/{assignmentId}": ["get"],
   "/assignments/{assignmentId}/accept": ["post"],

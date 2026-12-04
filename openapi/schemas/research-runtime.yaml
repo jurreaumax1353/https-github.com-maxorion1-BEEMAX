@@ -57,6 +57,9 @@ AssignmentExecutionResponse:
   - status
   - startedAt
   properties:
+    executionMode:
+      type: string
+      enum: [demonstration, research]
     assignmentId:
       type: string
     status:
@@ -84,6 +87,10 @@ WorkflowResult:
   - payload
   - createdAt
   properties:
+    origin:
+      type: string
+      enum: [manual, demonstration, research]
+      description: How this result was produced; research results still require Governor review.
     resultId:
       type: string
     workflowId:
@@ -138,6 +145,12 @@ ResearchRuntimeDetail:
   - result
   - events
   properties:
+    executionMode:
+      type: string
+      description: Execution mode recorded for this workflow, or the current configured mode before it starts.
+    startup:
+      type: [object, 'null']
+      description: Durable startup status and its latest failure, if a startup was requested.
     executionEnabled:
       type: boolean
     resolution:

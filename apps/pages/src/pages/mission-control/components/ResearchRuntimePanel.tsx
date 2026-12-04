@@ -30,13 +30,15 @@ export function ResearchRuntimePanel({ workflow, reloadWorkflow }: { workflow: W
     finally { setBusy(false); }
   }
   return <section className="panel"><h2>Research runtime</h2>
-    <p>The first executor produces a demonstration result. It does not research the request.</p>
+    {data?.executionMode === "demonstration" && <p>The executor produces a demonstration result. It does not research the request.</p>}
+    {data?.executionMode === "research" && <p>Source-based output requires Governor review before completion.</p>}
     <AsyncState {...runtime} retry={runtime.reload} />
     {data && <>
       <p>Capability: {data.resolution?.capability ?? "Not resolved"} · ICV: {data.resolution?.icv_id ?? "Not assigned"}</p>
+      {data.startup && <p>Startup: {data.startup.status} · {data.startup.stage}{data.startup.failure_code ? ` · ${data.startup.failure_code}` : ""}</p>}
       {data.assignments.length === 0 ? <p>No assignment yet.</p> : data.assignments.map((item) => <p key={item.assignmentId}>Assignment {item.assignmentId} · {item.icvId} · {item.status}{item.nextRetryAt ? ` · retry scheduled after ${item.nextRetryAt}` : ""}{item.failureReason ? ` · ${item.failureReason}` : ""}</p>)}
       {workflow.status === "queued" && (data.executionEnabled
-        ? <button disabled={busy || active?.status === "running"} onClick={() => void start()}>Run demonstration</button>
+        ? <button disabled={busy || active?.status === "running"} onClick={() => void start()}>{data.executionMode === "demonstration" ? "Run demonstration" : "Run research"}</button>
         : <p>Research execution is not enabled in this environment.</p>)}
       {data.result && <div><h3>Result available</h3><p>{data.result.summary}</p><pre>{JSON.stringify(data.result.payload, null, 2)}</pre></div>}
       {workflow.status === "review" && data.result && <div><label>Review note <input maxLength={500} value={review} onChange={(event) => { setReview(event.target.value); reviewKey.current = crypto.randomUUID(); }} /></label>{" "}

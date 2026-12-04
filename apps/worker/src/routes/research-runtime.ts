@@ -2,7 +2,8 @@ import { sha256, staffIdentity } from "../access.js";
 import { readObject } from "../customer-auth.js";
 import { CapabilityResolutionError, D1CapabilityRegistry, resolveCapability } from "../icvs/capability-resolver.js";
 import type { Env } from "../types.js";
-import { runResearchDemonstration, type ResearchExecution as Execution } from "../research-execution.js";
+import { runResearchExecution, type ResearchExecution as Execution } from "../research-execution.js";
+import { processResearchStartup } from "../research-startup.js";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const fail = (code: string, message: string, status: number, retriable = false) => json({ code, message, error: message, correlationId: crypto.randomUUID(), retriable, ...(retriable ? { retryAfterSeconds: 5 } : {}) }, status);
@@ -12,15 +13,17 @@ const constraintFailure = (cause: unknown) => cause instanceof Error && /constra
 
 type Assignment = { id: string; workflow_id: string; icv_id: string; status: string; assigned_at: string; request_hash: string | null; reason: string | null;
   retry_count?: number; failure_reason?: string | null; started_at?: string | null; completed_at?: string | null; next_retry_at?: string | null };
-type Result = { result_id: string; workflow_id: string; assignment_id: string; icv_id: string; summary: string; payload: string; created_at: string; request_hash: string; request_id: string };
+type Result = { result_id: string; workflow_id: string; assignment_id: string; icv_id: string; summary: string; payload: string; created_at: string; request_hash: string; request_id: string; result_origin: "demonstration" | "research" | "manual" };
 const assignmentResponse = (a: Assignment) => ({ assignmentId: a.id, workflowId: a.workflow_id, icvId: a.icv_id, status: a.status, assignedAt: a.assigned_at,
   ...(a.reason ? { reason: a.reason } : {}), ...(a.retry_count !== undefined ? { retryCount: a.retry_count } : {}),
   ...(a.failure_reason ? { failureReason: a.failure_reason } : {}), ...(a.started_at ? { startedAt: a.started_at } : {}),
   ...(a.completed_at ? { completedAt: a.completed_at } : {}), ...(a.next_retry_at ? { nextRetryAt: a.next_retry_at } : {}) });
 const resultResponse = (r: Result) => ({ resultId: r.result_id, workflowId: r.workflow_id, assignmentId: r.assignment_id, icvId: r.icv_id,
-  status: "accepted", summary: r.summary, payload: JSON.parse(r.payload), createdAt: r.created_at });
+  status: "accepted", summary: r.summary, payload: JSON.parse(r.payload), createdAt: r.created_at, origin: r.result_origin });
 const assignmentById = (db: D1Database, id: string) => db.prepare("SELECT a.id,a.workflow_id,a.icv_id,a.status,a.assigned_at,a.request_hash,a.reason,COALESCE(e.retry_count,0) AS retry_count,e.failure_reason,e.started_at,a.completed_at,e.next_retry_at FROM icv_assignments a LEFT JOIN research_executions e ON e.assignment_id=a.id WHERE a.id=?").bind(id).first<Assignment>();
-const resultByWorkflow = (db: D1Database, id: string) => db.prepare("SELECT result_id,workflow_id,assignment_id,icv_id,summary,payload,created_at,request_hash,request_id FROM workflow_results WHERE workflow_id=?").bind(id).first<Result>();
+const resultColumns = `r.result_id,r.workflow_id,r.assignment_id,r.icv_id,r.summary,r.payload,r.created_at,r.request_hash,r.request_id,
+  CASE WHEN r.origin='demonstration' THEN 'demonstration' WHEN e.execution_mode='research' AND r.lease_owner IS NOT NULL THEN 'research' ELSE 'manual' END AS result_origin`;
+const resultByWorkflow = (db: D1Database, id: string) => db.prepare(`SELECT ${resultColumns} FROM workflow_results r JOIN research_executions e ON e.id=r.execution_id WHERE r.workflow_id=?`).bind(id).first<Result>();
 async function recordRuntimeFailure(db: D1Database, workflowId: string, actor: string, type: string, code: string) {
   const now = new Date().toISOString(), details = JSON.stringify({ code, workflowId });
   await db.batch([
@@ -45,19 +48,51 @@ export async function researchRuntimeApi(request: Request, env: Env, ctx: Execut
   const submit = path.match(/^\/api\/runtime\/assignments\/([^/]+)\/result$/);
   const result = path.match(/^\/api\/results\/([^/]+)$/);
   const detail = path.match(/^\/api\/runtime\/workflows\/([^/]+)$/);
-  if (!resolve && !complete && !accept && !assignment && !execute && !submit && !result && !detail && path !== "/api/assignments") return null;
+  const start = path.match(/^\/api\/runtime\/workflows\/([^/]+)\/start$/);
+  if (!resolve && !complete && !accept && !assignment && !execute && !submit && !result && !detail && !start && path !== "/api/assignments") return null;
   const identity = await staffIdentity(request, env);
   if (!identity) return fail("AUTH_001", "Staff sign-in required", 401);
   if (identity.role !== "Governor") return fail("AUTHZ_001", "Governor permission required", 403);
-  const id = (resolve ?? complete ?? accept ?? assignment ?? execute ?? submit ?? result ?? detail)?.[1];
+  const id = (resolve ?? complete ?? accept ?? assignment ?? execute ?? submit ?? result ?? detail ?? start)?.[1];
   if (id !== undefined && !validId(id)) return fail("VALIDATION_FAILED", "Invalid identifier", 400);
   const mutating = request.method === "POST";
   const key = request.headers.get("Idempotency-Key");
   if (mutating && !validKey(key)) return fail("VALIDATION_FAILED", "Idempotency-Key must contain 8–255 visible characters", 400);
   const production = env.ENV?.toLowerCase() === "production" || env.ENVIRONMENT?.toLowerCase() === "production";
   if (mutating && production && (env.RESEARCH_RUNTIME_ENABLED !== "true" || !identity.sessionId))
-    return fail("RUNTIME_003", "The research demonstration is not enabled in production", 503);
+    return fail("RUNTIME_003", "Research execution is not enabled in production for this session", 503);
   try {
+    if (start && request.method === "POST") {
+      type Job = { id: string; workflow_id: string; status: string; execution_mode: string };
+      const byKey = () => env.DB.prepare("SELECT id,workflow_id,status,execution_mode FROM research_orchestration_jobs WHERE actor=? AND request_key=?").bind(identity.id, key).first<Job>();
+      const previous = await byKey();
+      if (previous) {
+        if (previous.workflow_id !== id) return fail("IDEMPOTENCY_CONFLICT", "Idempotency key was used for another workflow", 409);
+        ctx.waitUntil(processResearchStartup(env, previous.id).catch(() => console.error("Research startup recovery is pending")));
+        return json({ workflowId: id, status: previous.status, executionMode: previous.execution_mode, replayed: true, idempotencyKey: key });
+      }
+      const mode = env.RESEARCH_EXECUTION_MODE ?? "demonstration";
+      if (mode !== "demonstration" && mode !== "research") return fail("RUNTIME_003", "Invalid research execution configuration", 503);
+      if (mode === "research" && !env.RESEARCH_SOURCE) return fail("RUNTIME_003", "Research source service is not configured", 503);
+      const workflow = await env.DB.prepare("SELECT workflow_id FROM workflows WHERE workflow_id=?").bind(id).first();
+      if (!workflow) return fail("WF_002", "Workflow not found", 404);
+      const jobId = crypto.randomUUID(), now = new Date().toISOString();
+      try {
+        await env.DB.prepare(`INSERT INTO research_orchestration_jobs(id,workflow_id,actor,session_id,request_key,status,stage,next_attempt_at,created_at,updated_at,execution_mode)
+          VALUES(?,?,?,?,?,'pending','resolve',?,?,?,?)`).bind(jobId, id, identity.id, identity.sessionId ?? null, key, now, now, now, mode).run();
+      } catch (cause) {
+        const concurrent = await byKey();
+        if (concurrent) {
+          if (concurrent.workflow_id !== id) return fail("IDEMPOTENCY_CONFLICT", "Idempotency key was used for another workflow", 409);
+          ctx.waitUntil(processResearchStartup(env, concurrent.id).catch(() => console.error("Research startup recovery is pending")));
+          return json({ workflowId: id, status: concurrent.status, executionMode: concurrent.execution_mode, replayed: true, idempotencyKey: key });
+        }
+        return constraintFailure(cause) ? fail("WF_001", "A queued research workflow without an active startup is required", 409)
+          : fail("RUNTIME_003", "Research startup is temporarily unavailable", 503, true);
+      }
+      ctx.waitUntil(processResearchStartup(env, jobId).catch(() => console.error("Research startup recovery is pending")));
+      return json({ workflowId: id, status: "pending", executionMode: mode, replayed: false, idempotencyKey: key }, 202);
+    }
     if (resolve && request.method === "POST") {
       const existing = await env.DB.prepare("SELECT workflow_id,capability,icv_id,resolved_at FROM research_resolutions WHERE actor=? AND request_id=?").bind(identity.id, key).first<{ workflow_id: string; capability: string; icv_id: string; resolved_at: string }>();
       if (existing) return existing.workflow_id === id ? json({ workflowId: id, capability: existing.capability, selectedIcv: existing.icv_id, resolvedAt: existing.resolved_at, replayed: true, idempotencyKey: key }) : fail("IDEMPOTENCY_CONFLICT", "Idempotency key was used for another workflow", 409);
@@ -121,29 +156,33 @@ export async function researchRuntimeApi(request: Request, env: Env, ctx: Execut
       return json({ ...assignmentResponse((await assignmentById(env.DB, id!))!), replayed: false, idempotencyKey: key });
     }
     if (execute && request.method === "POST") {
-      const prior = await env.DB.prepare("SELECT id,assignment_id,workflow_id,actor,request_id,status,started_at,retry_count FROM research_executions WHERE actor=? AND request_id=?").bind(identity.id, key).first<Execution>();
-      if (prior) return prior.assignment_id === id ? json({ assignmentId: id, status: prior.status, startedAt: prior.started_at, replayed: true, idempotencyKey: key }) : fail("IDEMPOTENCY_CONFLICT", "Idempotency key was used for another execution", 409);
+      const prior = await env.DB.prepare("SELECT id,assignment_id,workflow_id,actor,request_id,status,started_at,retry_count,execution_mode FROM research_executions WHERE actor=? AND request_id=?").bind(identity.id, key).first<Execution>();
+      if (prior) return prior.assignment_id === id ? json({ assignmentId: id, status: prior.status, startedAt: prior.started_at, executionMode: prior.execution_mode, replayed: true, idempotencyKey: key }) : fail("IDEMPOTENCY_CONFLICT", "Idempotency key was used for another execution", 409);
       const item = await assignmentById(env.DB, id!);
       if (!item) return fail("ASG_001", "Assignment not found", 404);
       if (item.status !== "accepted") {
-        const concurrent = await env.DB.prepare("SELECT id,assignment_id,workflow_id,actor,request_id,status,started_at,retry_count FROM research_executions WHERE actor=? AND request_id=?").bind(identity.id, key).first<Execution>();
-        if (concurrent) return concurrent.assignment_id === id ? json({ assignmentId: id, status: concurrent.status, startedAt: concurrent.started_at, replayed: true, idempotencyKey: key }) : fail("IDEMPOTENCY_CONFLICT", "Idempotency key was used for another execution", 409);
+        const concurrent = await env.DB.prepare("SELECT id,assignment_id,workflow_id,actor,request_id,status,started_at,retry_count,execution_mode FROM research_executions WHERE actor=? AND request_id=?").bind(identity.id, key).first<Execution>();
+        if (concurrent) return concurrent.assignment_id === id ? json({ assignmentId: id, status: concurrent.status, startedAt: concurrent.started_at, executionMode: concurrent.execution_mode, replayed: true, idempotencyKey: key }) : fail("IDEMPOTENCY_CONFLICT", "Idempotency key was used for another execution", 409);
         return item.status === "running" || item.status === "completed"
           ? fail("ASG_005", "Assignment is already claimed", 409)
           : fail("ASG_003", "Assignment must be accepted before execution", 409);
       }
       const now = new Date();
-      const execution: Execution = { id: crypto.randomUUID(), assignment_id: id!, workflow_id: item.workflow_id, actor: identity.id, request_id: key!, status: "running", started_at: now.toISOString(), retry_count: 0 };
-      try { await env.DB.prepare("INSERT INTO research_executions(id,assignment_id,workflow_id,actor,request_id,status,started_at,expires_at) VALUES(?,?,?,?,?,'running',?,?)")
-        .bind(execution.id, id, item.workflow_id, identity.id, key, execution.started_at, new Date(now.getTime() + 120_000).toISOString()).run(); }
+      const mode = env.RESEARCH_EXECUTION_MODE ?? "demonstration";
+      if (mode !== "demonstration" && mode !== "research") return fail("RUNTIME_003", "Invalid research execution configuration", 503);
+      if (mode === "research" && !env.RESEARCH_SOURCE) return fail("RUNTIME_003", "Research source service is not configured", 503);
+      const execution: Execution = { id: crypto.randomUUID(), assignment_id: id!, workflow_id: item.workflow_id, actor: identity.id, request_id: key!, status: "running", started_at: now.toISOString(), retry_count: 0, lease_owner: crypto.randomUUID(), execution_mode: mode };
+      const expires = new Date(now.getTime() + 300_000).toISOString();
+      try { await env.DB.prepare("INSERT INTO research_executions(id,assignment_id,workflow_id,actor,request_id,status,started_at,expires_at,lease_owner,lease_acquired_at,lease_expires_at,execution_mode) VALUES(?,?,?,?,?,'running',?,?,?,?,?,?)")
+        .bind(execution.id, id, item.workflow_id, identity.id, key, execution.started_at, expires, execution.lease_owner, execution.started_at, expires, mode).run(); }
       catch (cause) {
-        const concurrent = await env.DB.prepare("SELECT id,assignment_id,workflow_id,actor,request_id,status,started_at,retry_count FROM research_executions WHERE actor=? AND request_id=?").bind(identity.id, key).first<Execution>();
-        if (concurrent) return concurrent.assignment_id === id ? json({ assignmentId: id, status: concurrent.status, startedAt: concurrent.started_at, replayed: true, idempotencyKey: key }) : fail("IDEMPOTENCY_CONFLICT", "Idempotency key was used for another execution", 409);
+        const concurrent = await env.DB.prepare("SELECT id,assignment_id,workflow_id,actor,request_id,status,started_at,retry_count,execution_mode FROM research_executions WHERE actor=? AND request_id=?").bind(identity.id, key).first<Execution>();
+        if (concurrent) return concurrent.assignment_id === id ? json({ assignmentId: id, status: concurrent.status, startedAt: concurrent.started_at, executionMode: concurrent.execution_mode, replayed: true, idempotencyKey: key }) : fail("IDEMPOTENCY_CONFLICT", "Idempotency key was used for another execution", 409);
         return constraintFailure(cause) ? fail("ASG_005", "Assignment is already claimed or is not ready", 409)
           : fail("RUNTIME_003", "Execution is temporarily unavailable", 503, true);
       }
-      ctx.waitUntil(runResearchDemonstration(env.DB, execution).catch(() => console.error("Research demonstration recovery is pending")));
-      return json({ assignmentId: id, status: "running", startedAt: execution.started_at, replayed: false, idempotencyKey: key });
+      ctx.waitUntil(runResearchExecution(env.DB, execution, env.RESEARCH_SOURCE).catch(() => console.error("Research execution recovery is pending")));
+      return json({ assignmentId: id, status: "running", startedAt: execution.started_at, executionMode: mode, replayed: false, idempotencyKey: key });
     }
     if (result && request.method === "GET") {
       const item = await resultByWorkflow(env.DB, id!);
@@ -156,8 +195,11 @@ export async function researchRuntimeApi(request: Request, env: Env, ctx: Execut
       const assignments = await env.DB.prepare("SELECT assignment_id AS id,workflow_id,icv_id,status,assigned_at,NULL AS request_hash,reason,retry_count,failure_reason,started_at,completed_at,next_retry_at FROM runtime_assignments WHERE workflow_id=? ORDER BY assigned_at DESC,assignment_id DESC").bind(id).all<Assignment>();
       const events = await env.DB.prepare("SELECT event_id AS id,event_type,assignment_id,icv_id,correlation_id,actor,created_at,details,severity,message FROM runtime_events WHERE workflow_id=? ORDER BY sequence").bind(id).all();
       const storedResult = await resultByWorkflow(env.DB, id!);
+      const execution = await env.DB.prepare("SELECT execution_mode FROM research_executions WHERE workflow_id=?").bind(id).first<{ execution_mode: string }>();
+      const startup = await env.DB.prepare("SELECT id,status,stage,retry_count,next_attempt_at,failure_code,execution_mode FROM research_orchestration_jobs WHERE workflow_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1").bind(id).first<{ execution_mode: string }>();
+      const executionMode = execution?.execution_mode ?? startup?.execution_mode ?? env.RESEARCH_EXECUTION_MODE ?? "demonstration";
       return json({ executionEnabled: !production || (env.RESEARCH_RUNTIME_ENABLED === "true" && !!identity.sessionId),
-        resolution: resolved, assignments: assignments.results.map(assignmentResponse), result: storedResult ? resultResponse(storedResult) : null, events: events.results });
+        executionMode, startup, resolution: resolved, assignments: assignments.results.map(assignmentResponse), result: storedResult ? resultResponse(storedResult) : null, events: events.results });
     }
     if (complete && request.method === "POST") {
       const body = await readObject(request).catch(() => null);
@@ -180,7 +222,7 @@ export async function researchRuntimeApi(request: Request, env: Env, ctx: Execut
         return fail("VALIDATION_FAILED", "A summary and optional object payload are required", 400);
       const summary = body.summary.trim(), payload = JSON.stringify(body.payload ?? {});
       const hash = await sha256(JSON.stringify({ assignmentId: id, summary, payload: JSON.parse(payload) }));
-      const byKey = () => env.DB.prepare("SELECT result_id,workflow_id,assignment_id,icv_id,summary,payload,created_at,request_hash,request_id FROM workflow_results WHERE actor=? AND request_id=?")
+      const byKey = () => env.DB.prepare(`SELECT ${resultColumns} FROM workflow_results r JOIN research_executions e ON e.id=r.execution_id WHERE r.actor=? AND r.request_id=?`)
         .bind(identity.id, key).first<Result>();
       const replay = (stored: Result) => stored.request_hash === hash ? json({ ...resultResponse(stored), replayed: true, idempotencyKey: key })
         : fail("IDEMPOTENCY_CONFLICT", "Idempotency key was used for another result", 409);
@@ -197,7 +239,7 @@ export async function researchRuntimeApi(request: Request, env: Env, ctx: Execut
         return constraintFailure(cause) ? fail("ASG_003", "Result already exists or assignment is not running", 409)
           : fail("RUNTIME_004", "Result persistence is temporarily unavailable", 503, true); }
       return json({ resultId, workflowId: item.workflow_id, assignmentId: id, icvId: item.icv_id, status: "accepted", summary,
-        payload: JSON.parse(payload), createdAt: now, replayed: false, idempotencyKey: key }, 201);
+        payload: JSON.parse(payload), createdAt: now, origin: "manual", replayed: false, idempotencyKey: key }, 201);
     }
     return fail("METHOD_NOT_ALLOWED", "Method not allowed", 405);
   } catch { return fail("RUNTIME_004", "Runtime service is unavailable", 503, true); }

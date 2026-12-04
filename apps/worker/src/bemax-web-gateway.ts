@@ -1,46 +1,22 @@
 import { boundedJson, publicWebUrl } from "./bemax/web/search.js";
+import { approvedWebUrl } from "./bemax/web/domain-reader.js";
+export { WebDomainReader } from "./bemax/web/domain-reader.js";
 
-interface SearchEnv { BRAVE_SEARCH_API_KEY?: string; BROWSER?: Pick<BrowserRun, "quickAction"> }
-// Workers Free allows one Browser Run Quick Action every 10 seconds per account.
+interface SearchEnv { BRAVE_SEARCH_API_KEY?: string; BROWSER?: Pick<BrowserRun, "quickAction">; WEB_DOMAIN_READER?: DurableObjectNamespace; WEB_ALLOWED_DOMAINS?: string }
 const MAX_READ_PAGES = 1;
-const MAX_PAGE_CHARS = 4000;
-
-function selectPageText(content: string, query: string): string {
-  if (content.length <= MAX_PAGE_CHARS) return content;
-  const terms = [...new Set(query.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])].slice(0, 20);
-  const chunks: { text: string; index: number; score: number }[] = [];
-  for (let i = 0; i < content.length; i += 800) {
-    const text = content.slice(i, i + 800);
-    const lower = text.toLowerCase();
-    chunks.push({ text, index: i, score: terms.reduce((score, term) => score + (lower.includes(term) ? 1 : 0), 0) });
-  }
-  return chunks.sort((a, b) => b.score - a.score || a.index - b.index)
-    .slice(0, 4).sort((a, b) => a.index - b.index).map((chunk) => chunk.text).join("\n\n");
-}
-
-async function readPage(browser: Pick<BrowserRun, "quickAction">, url: string, query: string) {
+async function readPage(env: SearchEnv, url: string, query: string) {
+  if (!env.WEB_DOMAIN_READER || !approvedWebUrl(url, env.WEB_ALLOWED_DOMAINS)) return { pageStatus: "unavailable" as const };
   try {
-    const target = new URL(url);
-    target.hash = "";
-    url = target.href;
-    // Allow only this exact document request: no redirects, scripts, or subresources.
-    const escaped = url.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
-    const response = await browser.quickAction("markdown", {
-      url,
-      allowRequestPattern: [`/^${escaped}$/`],
-      allowResourceTypes: ["document"],
-      setJavaScriptEnabled: false,
-      gotoOptions: { waitUntil: "domcontentloaded", timeout: 7000 },
-      actionTimeout: 7000,
-      cacheTTL: 0,
-    });
-    if (!response.ok) throw new Error("Page read failed");
-    const data = await boundedJson(response, 262144);
-    if (!data || typeof data !== "object" || (data as { success?: unknown }).success !== true ||
-        typeof (data as { result?: unknown }).result !== "string") throw new Error("Invalid page response");
-    const content = (data as { result: string }).result.trim();
-    if (!content) throw new Error("Page has no readable content");
-    return { pageStatus: "read" as const, pageText: selectPageText(content, query), truncated: content.length > MAX_PAGE_CHARS };
+    const host = new URL(url).hostname.toLowerCase();
+    const stub = env.WEB_DOMAIN_READER.get(env.WEB_DOMAIN_READER.idFromName(host));
+    const response = await stub.fetch("https://reader.internal/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url, query }) });
+    if (!response.ok) return { pageStatus: "unavailable" as const };
+    const data = await boundedJson(response, 32768);
+    if (!data || typeof data !== "object") return { pageStatus: "unavailable" as const };
+    const page = data as { pageStatus?: unknown; pageText?: unknown; truncated?: unknown; contentSha256?: unknown; fetchedAt?: unknown };
+    if (page.pageStatus !== "read" || typeof page.pageText !== "string" || page.pageText.length > 4000 ||
+        typeof page.contentSha256 !== "string" || !/^[a-f0-9]{64}$/.test(page.contentSha256) || typeof page.fetchedAt !== "string") return { pageStatus: "unavailable" as const };
+    return { pageStatus: "read" as const, pageText: page.pageText, truncated: page.truncated === true, contentSha256: page.contentSha256, fetchedAt: page.fetchedAt };
   } catch { return { pageStatus: "unavailable" as const }; }
 }
 /** Private service-binding target for Brave's search index; no browser-facing credentials. */
@@ -73,7 +49,7 @@ export default {
       });
       const pages = await Promise.all(results.slice(0, 5).map(async (result, index) => ({
         ...result,
-        ...(env.BROWSER && index < MAX_READ_PAGES ? await readPage(env.BROWSER, result.url, query) : { pageStatus: "not_attempted" as const }),
+        ...(env.BROWSER && index < MAX_READ_PAGES ? await readPage(env, result.url, query) : { pageStatus: "not_attempted" as const }),
       })));
       return Response.json({ results: pages }, { headers: { "Cache-Control": "no-store" } });
     } catch { return Response.json({ error: "Web search unavailable" }, { status: 503 }); }

@@ -22,11 +22,27 @@ tags:
   description: Research demonstration assignments and planned additional APIs.
 - name: Runtime
   description: Supervised research demonstration runtime.
+- name: Projects
+  description: Governed multi-ICV project workflows.
 - name: Security
   description: Security operations and audit.
 - name: Governor
   description: Governor views and proposed operations.
 paths:
+  /projects:
+    $ref: ./paths/projects.yaml#/projects
+  /projects/{projectId}:
+    $ref: ./paths/projects.yaml#/project
+  /projects/{projectId}/start:
+    $ref: ./paths/projects.yaml#/start
+  /projects/{projectId}/steps/{stepId}/retry:
+    $ref: ./paths/projects.yaml#/retry
+  /projects/{projectId}/steps/{stepId}/review:
+    $ref: ./paths/projects.yaml#/stepReview
+  /projects/{projectId}/cancel:
+    $ref: ./paths/projects.yaml#/cancel
+  /projects/{projectId}/review:
+    $ref: ./paths/projects.yaml#/projectReview
   /workflows:
     $ref: ./paths/workflows.yaml#/path_workflows
   /workflows/create:
@@ -43,6 +59,8 @@ paths:
     $ref: ./paths/research-runtime.yaml#/resolveUnambiguous
   /runtime/workflows/{workflowId}/complete:
     $ref: ./paths/research-runtime.yaml#/completeUnambiguous
+  /runtime/workflows/{workflowId}/start:
+    $ref: ./paths/research-runtime.yaml#/start
   /runtime/assignments/{assignmentId}/execute:
     $ref: ./paths/research-runtime.yaml#/execute
   /runtime/assignments/{assignmentId}/result:
@@ -186,6 +204,18 @@ components:
         maximum: 99999
         default: 25
   schemas:
+    ProjectSummary:
+      $ref: ./schemas/projects.yaml#/ProjectSummary
+    Project:
+      $ref: ./schemas/projects.yaml#/Project
+    ProjectPage:
+      $ref: ./schemas/projects.yaml#/ProjectPage
+    ProjectRequest:
+      $ref: ./schemas/projects.yaml#/ProjectRequest
+    ProjectCancelRequest:
+      $ref: ./schemas/projects.yaml#/ProjectCancelRequest
+    ProjectReviewRequest:
+      $ref: ./schemas/projects.yaml#/ProjectReviewRequest
     RuntimeError:
       $ref: ./schemas/research-runtime.yaml#/RuntimeError
     ResolveWorkflowResponse:

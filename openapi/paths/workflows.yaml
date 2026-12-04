@@ -115,7 +115,7 @@ path_workflows:
             module: max-sport
             workflow: report-generation
     operationId: postWorkflows
-    description: Report workflows are created as drafts; explicit research workflows are queued atomically. Idempotency-Key is required on this endpoint.
+    description: Report workflows are created as drafts; research workflows are queued atomically. With autoExecute true, a durable startup request is committed with the workflow. Idempotency-Key is required on this endpoint.
     security:
     - bearerAuth: []
 path_workflows_create:
@@ -166,7 +166,7 @@ path_workflows_create:
             module: max-sport
             workflow: report-generation
     operationId: postWorkflowsCreate
-    description: Report workflows are created as drafts; explicit research workflows are queued atomically with no ICV assigned.
+    description: Report workflows are created as drafts; research workflows are queued atomically. With autoExecute true, a durable startup request is committed with the workflow and requires Idempotency-Key.
     security:
     - bearerAuth: []
 path_workflows_workflowId:

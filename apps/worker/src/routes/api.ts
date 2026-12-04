@@ -5,6 +5,7 @@ import { declaredRegistries, routeEcosystemRequest } from "./ecosystem-routing.j
 import { workflowsApi } from "./workflows.js";
 import { icvRegistryApi } from "./icv-registry.js";
 import { securityApi } from "./security.js";
+import { projectsApi } from "./projects.js";
 import { researchRuntimeApi } from "./research-runtime.js";
 import type { Env } from "../types";
 
@@ -23,9 +24,11 @@ export async function routeApi(request: Request, env: Env, ctx: ExecutionContext
   if (security) return security;
   const registry = await icvRegistryApi(request, env);
   if (registry) return registry;
+  const projects = await projectsApi(request, env, ctx);
+  if (projects) return projects;
   const runtime = await researchRuntimeApi(request, env, ctx);
   if (runtime) return runtime;
-  const workflows = await workflowsApi(request, env);
+  const workflows = await workflowsApi(request, env, ctx);
   if (workflows) return workflows;
   if (path === "/api/registries") {
     if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);

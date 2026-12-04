@@ -26,6 +26,12 @@ describe("guarded D1 rollbacks", () => {
     await bindings.DB.prepare("DELETE FROM workflows WHERE workflow_id=?").bind("wf-rollback").run();
   });
   it("removes empty new tables in reverse migration order", async () => {
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0034_project_orchestration"]!);
+    expect(await exists("orchestration_projects")).toBe(false);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0033_research_startup"]!);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0032_research_execution_leases"]!);
+    const leaseColumns = await bindings.DB.prepare("PRAGMA table_info(research_executions)").all<{ name: string }>();
+    expect(leaseColumns.results.map((column) => column.name)).not.toContain("lease_owner");
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0031_research_orchestration"]!);
     expect(await exists("research_orchestration_jobs")).toBe(false);
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0030_runtime_observability"]!);
@@ -50,9 +56,22 @@ describe("guarded D1 rollbacks", () => {
       for (const table of tables) expect(await exists(table)).toBe(false);
     }
     await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS);
-    for (const table of ["icv_registry", "icv_lifecycle_events", "icv_assignments", "security_escalations", "workflow_history_archive", "security_audit", "workflow_history"]) expect(await exists(table)).toBe(true);
+    const restoredColumns = await bindings.DB.prepare("PRAGMA table_info(research_executions)").all<{ name: string }>();
+    expect(restoredColumns.results.map((column) => column.name)).toContain("lease_owner");
+    for (const table of ["icv_registry", "icv_lifecycle_events", "icv_assignments", "security_escalations", "workflow_history_archive", "security_audit", "workflow_history", "research_resolutions", "research_acceptances", "research_assignment_slots", "research_executions", "workflow_results", "research_runtime_events", "runtime_event_metadata", "research_orchestration_jobs", "orchestration_projects", "orchestration_steps", "orchestration_dependencies", "orchestration_results", "orchestration_reviews", "orchestration_events", "orchestration_starts", "orchestration_cancellations", "orchestration_retries"]) expect(await exists(table)).toBe(true);
+    for (const view of ["runtime_assignments", "runtime_results", "runtime_events"]) {
+      expect(await bindings.DB.prepare("SELECT name FROM sqlite_master WHERE type='view' AND name=?").bind(view).first()).not.toBeNull();
+    }
   });
 
+  it("refuses to discard persisted project records", async () => {
+    const now = new Date().toISOString();
+    await bindings.DB.prepare(`INSERT INTO orchestration_projects(id,name,module,status,actor,correlation_id,request_key,request_hash,created_at,updated_at)
+      VALUES('project-rollback','Test','max-sport','queued','governor','correlation','project-key','hash',?,?)`).bind(now,now).run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0034_project_orchestration"]!)).rejects.toThrow(/CHECK/);
+    expect(await exists("orchestration_projects")).toBe(true);
+    expect(await bindings.DB.prepare("SELECT id FROM orchestration_projects WHERE id='project-rollback'").first()).not.toBeNull();
+  });
   it("refuses to discard research runtime events", async () => {
     const now = new Date().toISOString();
     await bindings.DB.prepare(`INSERT INTO workflows(workflow_id,name,module_name,status,progress,correlation_id,created_by,created_at,updated_at,updated_by,revision,payload)
@@ -74,6 +93,17 @@ describe("guarded D1 rollbacks", () => {
       .bind("synthetic-session", "governor", "Governor", now, now + 60000).run();
     await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0028_staff_sessions"]!)).rejects.toThrow(/CHECK/);
     expect(await bindings.DB.prepare("SELECT id FROM staff_sessions WHERE id='synthetic-session'").first()).not.toBeNull();
+  });
+
+  it("refuses to discard a persisted orchestration job", async () => {
+    const now = new Date().toISOString();
+    await bindings.DB.prepare(`INSERT INTO workflows(workflow_id,name,module_name,status,progress,correlation_id,created_by,created_at,updated_at,updated_by,revision,payload)
+      VALUES(?,?,?,?,?,?,?,?,?,?,1,?)`).bind("orchestration-rollback", "Test research", "max-sport", "queued", 0, "correlation", "governor", now, now, "governor", '{"type":"research"}').run();
+    await bindings.DB.prepare(`INSERT INTO research_orchestration_jobs(id,workflow_id,actor,request_key,status,stage,next_attempt_at,created_at,updated_at)
+      VALUES(?,?,?,?,'pending','resolve',?,?,?)`).bind("job-rollback", "orchestration-rollback", "governor", "request-key", now, now, now).run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0033_research_startup"]!)).rejects.toThrow(/CHECK/);
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0031_research_orchestration"]!)).rejects.toThrow(/CHECK/);
+    expect(await bindings.DB.prepare("SELECT id FROM research_orchestration_jobs WHERE id='job-rollback'").first()).not.toBeNull();
   });
 
 });

@@ -7,7 +7,9 @@ import { D1EscalationRepository } from "../../../services/security/d1-escalation
 import { runEscalationWorker } from "../../../services/security/escalation-worker.js";
 import kernel from "./kernel.js";
 import { routeApi } from "./routes/api.js";
+import { recoverProjects } from "./project-orchestration.js";
 import { recoverResearchExecutions } from "./research-execution.js";
+import { recoverResearchStartups } from "./research-startup.js";
 import { staffAuthApi } from "./routes/staff-auth.js";
 import { isGatewayPath } from "../../../services/api-gateway/src/index.js";
 import { gatewayApi } from "./gateway.js";
@@ -37,8 +39,12 @@ export default {
       env.DB.prepare("DELETE FROM staff_login_attempts WHERE created_at<?").bind(Date.now() - 86400000),
       env.DB.prepare("UPDATE staff_refresh_rotations SET encrypted_response='' WHERE encrypted_response!='' AND token_hash IN (SELECT token_hash FROM staff_refresh_tokens WHERE expires_at<=?)").bind(Date.now()),
     ]).catch(() => console.error("Staff session cleanup failed")));
-    if ((env.ENV?.toLowerCase() !== "production" && env.ENVIRONMENT?.toLowerCase() !== "production") || env.RESEARCH_RUNTIME_ENABLED === "true")
-      ctx.waitUntil(recoverResearchExecutions(env.DB).catch(() => console.error("Research runtime recovery failed")));
+    if ((env.ENV?.toLowerCase() !== "production" && env.ENVIRONMENT?.toLowerCase() !== "production") || env.RESEARCH_RUNTIME_ENABLED === "true") {
+      ctx.waitUntil(recoverResearchExecutions(env.DB, env.RESEARCH_SOURCE).catch(() => console.error("Research runtime recovery failed")));
+      ctx.waitUntil(recoverResearchStartups(env).catch(() => console.error("Research startup recovery failed")));
+    }
+    if ((env.ENV?.toLowerCase() !== "production" && env.ENVIRONMENT?.toLowerCase() !== "production") || env.PROJECT_ORCHESTRATION_ENABLED === "true")
+      ctx.waitUntil(recoverProjects(env).catch(() => console.error("Project recovery failed")));
     ctx.waitUntil(captureIntelligence(env));
     ctx.waitUntil(reconcileCompensation(env));
     if (Object.keys(escalationPolicies).length > 0) ctx.waitUntil(runEscalationWorker(new D1EscalationRepository(env.DB), escalationPolicies)

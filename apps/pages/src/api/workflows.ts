@@ -17,10 +17,12 @@ export const getWorkflowHistory = (page: number, pageSize: number, signal?: Abor
   return api<PagedWorkflowHistory>(`/api/workflows/history?${params}`, { signal });
 };
 export const createWorkflow = (name: string) => api<Workflow>("/api/workflows/create", { method: "POST", body: JSON.stringify({ name, module: "max-sport", workflow: "report-generation" }) });
-export const createResearchWorkflow = (name: string, requestId: string) => api<Workflow>("/api/workflows", { method: "POST", headers: { "Idempotency-Key": requestId }, body: JSON.stringify({ name, module: "max-sport", type: "research" }) });
+export const createResearchWorkflow = (name: string, requestId: string, autoExecute = false) => api<Workflow & { executionMode?: string }>("/api/workflows", { method: "POST", headers: { "Idempotency-Key": requestId }, body: JSON.stringify({ name, module: "max-sport", type: "research", ...(autoExecute ? { autoExecute: true } : {}) }) });
 export const workflowAction = (id: string, action: "queue" | "requeue" | "cancel" | "archive", reason?: string) => api<{ success: boolean; workflowId: string; status: string }>(`/api/workflows/${action}/${encodeURIComponent(id)}`, { method: "POST", ...(action === "requeue" ? { body: JSON.stringify({ reason }) } : {}) });
 export interface ResearchRuntimeDetail {
   executionEnabled: boolean;
+  executionMode?: string;
+  startup?: { id: string; status: string; stage: string; retry_count: number; next_attempt_at: string; failure_code: string | null } | null;
   resolution: { capability: string; icv_id: string; resolved_at: string } | null;
   assignments: Array<{ assignmentId: string; workflowId: string; icvId: string; status: string; assignedAt: string; retryCount?: number; failureReason?: string; nextRetryAt?: string }>;
   result: { resultId: string; summary: string; payload: Record<string, unknown>; createdAt: string } | null;
@@ -40,7 +42,7 @@ async function retryRuntimePost<T>(path: string, key: string, body?: unknown): P
 export const resolveResearch = (id: string, key: string) => retryRuntimePost<{ selectedIcv: string }>(`/api/runtime/workflows/${encodeURIComponent(id)}/resolve`, key);
 export const assignResearch = (id: string, key: string) => retryRuntimePost<{ assignmentId: string; status: string }>("/api/assignments", key, { workflowId: id, icvId: "research-icv" });
 export const acceptResearch = (id: string, key: string) => runtimePost<{ assignmentId: string; status: string }>(`/api/assignments/${encodeURIComponent(id)}/accept`, key);
-export const executeResearch = (id: string, key: string) => runtimePost<{ assignmentId: string; status: string }>(`/api/runtime/assignments/${encodeURIComponent(id)}/execute`, key);
+export const executeResearch = (id: string, key: string) => runtimePost<{ assignmentId: string; status: string; executionMode?: string }>(`/api/runtime/assignments/${encodeURIComponent(id)}/execute`, key);
 export const completeResearch = (id: string, key: string, reason: string) => runtimePost<{ status: string }>(`/api/runtime/workflows/${encodeURIComponent(id)}/complete`, key, { reason });
 export async function ensureResearchIcv(): Promise<void> {
   let record: { status: string };
@@ -56,15 +58,12 @@ export async function ensureResearchIcv(): Promise<void> {
   }
   if (record.status !== "active") throw new Error(`Research ICV is ${record.status}; review its registry state before activating it.`);
 }
-export async function startResearchDemonstration(workflowId: string): Promise<void> {
+export async function startResearchDemonstration(workflowId: string): Promise<string | undefined> {
   const state = await getResearchRuntime(workflowId);
   if (!state.executionEnabled) throw new Error("Research execution is not enabled in this environment.");
-  if (state.result) return;
+  if (state.result) return state.executionMode;
   await ensureResearchIcv();
-  const key = (suffix: string) => `runtime-${workflowId}-${suffix}`;
-  if (!state.resolution) await resolveResearch(workflowId, key("resolve"));
-  const active = state.assignments.find((item) => ["assigned", "accepted", "running"].includes(item.status));
-  const assignment = active ?? await assignResearch(workflowId, key(`assignment-${state.assignments.length}`));
-  if (assignment.status === "assigned") await acceptResearch(assignment.assignmentId, key(`accept-${assignment.assignmentId}`));
-  if (assignment.status === "assigned" || assignment.status === "accepted") await executeResearch(assignment.assignmentId, key(`execute-${assignment.assignmentId}`));
+  const suffix = state.startup?.status === "failed" ? state.startup.id : "start";
+  const result = await runtimePost<{ executionMode?: string }>(`/api/runtime/workflows/${encodeURIComponent(workflowId)}/start`, `runtime-${workflowId}-${suffix}`);
+  return result.executionMode;
 }

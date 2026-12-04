@@ -1,4 +1,60 @@
 # coderabbit-ai-generated:v1
+start:
+  parameters:
+  - name: workflowId
+    in: path
+    required: true
+    schema: {type: string}
+  post:
+    tags: [Runtime]
+    summary: Queue durable startup for an existing research workflow
+    operationId: startResearchWorkflow
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-required-permissions: [workflow.execute]
+    x-contract-test:
+      path: /runtime/workflows/synthetic/start
+      status: 400
+      body: {}
+    parameters:
+    - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
+    responses:
+      '202':
+        description: Startup queued
+        content:
+          application/json:
+            schema: &startupResponse
+              type: object
+              required: [workflowId, status, executionMode, replayed, idempotencyKey]
+              properties:
+                workflowId: {type: string}
+                status: {type: string}
+                executionMode: {type: string, enum: [demonstration, research]}
+                replayed: {type: boolean}
+                idempotencyKey: {type: string}
+      '200':
+        description: Previous startup replayed
+        content:
+          application/json:
+            schema: *startupResponse
+      '400':
+        description: Invalid request or idempotency key
+        content: {application/json: {schema: {$ref: ../openapi.yaml#/components/schemas/RuntimeError}}}
+      '401':
+        description: Authentication required
+        content: {application/json: {schema: {$ref: ../openapi.yaml#/components/schemas/RuntimeError}}}
+      '403':
+        description: Governor access required
+        content: {application/json: {schema: {$ref: ../openapi.yaml#/components/schemas/RuntimeError}}}
+      '404':
+        description: Workflow not found
+        content: {application/json: {schema: {$ref: ../openapi.yaml#/components/schemas/RuntimeError}}}
+      '409':
+        description: State or idempotency conflict
+        content: {application/json: {schema: {$ref: ../openapi.yaml#/components/schemas/RuntimeError}}}
+      '503':
+        description: Runtime service unavailable
+        content: {application/json: {schema: {$ref: ../openapi.yaml#/components/schemas/RuntimeError}}}
 resolve:
   parameters:
   - name: workflowId

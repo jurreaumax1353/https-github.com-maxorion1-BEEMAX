@@ -19,7 +19,8 @@ export class D1WorkflowStore implements WorkflowStore {
     return result !== null;
   }
   /** Create the research draft and queue it in one D1 transaction, recording both transitions. */
-  async createQueuedResearch(workflow: Workflow, requestId?: string, requestHash?: string): Promise<Workflow> {
+  async createQueuedResearch(workflow: Workflow, requestId?: string, requestHash?: string,
+    startup?: { sessionId?: string; mode: "demonstration" | "research" }): Promise<Workflow> {
     if (workflow.createdBy !== this.actor || workflow.type !== "research" || workflow.status !== "draft" ||
         !/^[A-Za-z0-9_-]{1,120}$/.test(workflow.workflowId) || !workflow.name.trim() || workflow.name.length > 160 ||
         workflow.module !== "max-sport" || !workflow.correlationId.trim() || !Number.isFinite(Date.parse(workflow.createdAt)) ||
@@ -28,14 +29,20 @@ export class D1WorkflowStore implements WorkflowStore {
       throw new Error("Invalid research workflow");
     const now = new Date().toISOString();
     const queued: Workflow = { ...workflow, status: "queued" };
-    const results = await this.db.batch([
+    if (startup && !requestId) throw new Error("Durable research startup requires an idempotency key");
+    const statements = [
       this.db.prepare(`INSERT INTO workflows(workflow_id,name,module_name,status,progress,correlation_id,created_by,created_at,updated_at,updated_by,revision,payload,request_id,request_hash)
         VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?) RETURNING workflow_id`).bind(workflow.workflowId, workflow.name, workflow.module, workflow.status, workflow.progress,
         workflow.correlationId, this.actor, workflow.createdAt, now, this.actor, JSON.stringify(workflow), requestId ?? null, requestHash ?? null),
       this.db.prepare(`UPDATE workflows SET status=?,updated_at=?,updated_by=?,revision=revision+1,payload=?
         WHERE workflow_id=? AND revision=1 AND status='draft' RETURNING workflow_id`).bind("queued", now, this.actor, JSON.stringify(queued), workflow.workflowId),
-    ]);
-    if (results[0]?.results.length !== 1 || results[1]?.results.length !== 1) throw new Error("Research workflow was not queued");
+    ];
+    if (startup) statements.push(this.db.prepare(`INSERT INTO research_orchestration_jobs
+      (id,workflow_id,actor,session_id,request_key,status,stage,next_attempt_at,created_at,updated_at,execution_mode)
+      VALUES(?,?,?,?,?,'pending','resolve',?,?,?,?) RETURNING id`)
+      .bind(crypto.randomUUID(), workflow.workflowId, this.actor, startup.sessionId ?? null, requestId, now, now, now, startup.mode));
+    const results = await this.db.batch(statements);
+    if (results.some((result) => result.results.length !== 1)) throw new Error("Research workflow was not queued");
     return queued;
   }
   async replace(id: string, expectedRevision: number, workflow: Workflow): Promise<boolean> {

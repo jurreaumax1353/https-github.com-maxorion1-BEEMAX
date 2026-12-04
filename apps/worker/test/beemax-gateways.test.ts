@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import modelGateway from "../src/beemax-model-gateway";
 import webGateway from "../src/bemax-web-gateway";
+import { hashExtractedText } from "../src/bemax/web/search";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -42,38 +43,24 @@ describe("private BEEMAX gateways", () => {
     expect(await response.json()).toEqual({ results: [{ title: "Reference", url: "https://news.example.org/story", snippet: "A snippet", pageStatus: "not_attempted" }] });
     expect(String(fetchMock.mock.calls[0][0])).toContain("https://api.search.brave.com/res/v1/web/search?");
   });
-  it("reads selected search-result pages with a bounded browser and reports failures", async () => {
-    const fetchMock = vi.fn(async () => Response.json({ web: { results: [
+  it("reads only approved results through the shared domain reader", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ web: { results: [
       { title: "Article", url: "https://news.example.org/article?x=1", description: "Short search excerpt" },
-      { title: "Unavailable", url: "https://news.example.org/blocked", description: "Other excerpt" },
-      { title: "Private", url: "https://127.0.0.1/private", description: "No access" },
-    ] } }));
-    vi.stubGlobal("fetch", fetchMock);
-    const quickAction = vi.fn(async (action: string, options: { url: string; allowRequestPattern: string[]; setJavaScriptEnabled: boolean; allowResourceTypes: string[] }) => {
-      expect(action).toBe("markdown");
-      expect(options.setJavaScriptEnabled).toBe(false);
-      expect(options.allowResourceTypes).toEqual(["document"]);
-      const exact = new RegExp(options.allowRequestPattern[0].slice(1, -1));
-      expect(exact.test(options.url)).toBe(true);
-      expect(exact.test("https://127.0.0.1/private")).toBe(false);
-      expect(exact.test(`${options.url}/other`)).toBe(false);
-      return options.url.endsWith("/blocked") ? new Response("blocked", { status: 403 }) : Response.json({ success: true, result: `Page text beyond snippet: ${"x".repeat(5000)} read this relevant passage` });
-    });
-    const response = await webGateway.fetch(new Request("https://binding.internal/search", { method: "POST", body: JSON.stringify({ query: "read this" }) }),
-      { BRAVE_SEARCH_API_KEY: "synthetic-key", BROWSER: { quickAction } as unknown as Pick<BrowserRun, "quickAction"> });
-    expect(response.status).toBe(200);
-    const data = await response.json() as { results: { pageStatus: string; pageText?: string; truncated?: boolean }[] };
-    expect(data.results).toHaveLength(2);
-    expect(data.results[0]).toMatchObject({ pageStatus: "read", truncated: true });
-    expect(data.results[0].pageText).toContain("Page text beyond snippet");
-    expect(data.results[0].pageText).toContain("read this relevant passage");
-    expect(data.results[0].pageText!.length).toBeLessThanOrEqual(4000);
-    expect(data.results[1].pageStatus).toBe("not_attempted");
-    expect(quickAction).toHaveBeenCalledTimes(1);
-    quickAction.mockRejectedValueOnce(new Error("Browser Run unavailable"));
-    const failed = await webGateway.fetch(new Request("https://binding.internal/search", { method: "POST", body: JSON.stringify({ query: "read this" }) }),
-      { BRAVE_SEARCH_API_KEY: "synthetic-key", BROWSER: { quickAction } as unknown as Pick<BrowserRun, "quickAction"> });
-    expect((await failed.json() as { results: { pageStatus: string }[] }).results[0].pageStatus).toBe("unavailable");
+      { title: "Other", url: "https://news.example.org/other", description: "Other excerpt" },
+    ] } })));
+    const text = "Synthetic approved page text";
+    const read = vi.fn(async () => Response.json({ pageStatus: "read", pageText: text, truncated: false,
+      contentSha256: await hashExtractedText(text), fetchedAt: new Date().toISOString() }));
+    const namespace = { idFromName: vi.fn(() => "id"), get: vi.fn(() => ({ fetch: read })) } as unknown as DurableObjectNamespace;
+    const request = () => new Request("https://binding.internal/search", { method: "POST", body: JSON.stringify({ query: "test" }) });
+    const env = { BRAVE_SEARCH_API_KEY: "synthetic-key", BROWSER: {} as Pick<BrowserRun, "quickAction">, WEB_DOMAIN_READER: namespace, WEB_ALLOWED_DOMAINS: "news.example.org" };
+    const data = await (await webGateway.fetch(request(), env)).json() as { results: { pageStatus: string; pageText?: string; contentSha256?: string }[] };
+    expect(data.results[0]).toMatchObject({ pageStatus: "read", pageText: text, contentSha256: await hashExtractedText(text) });
+    expect(data.results[1]!.pageStatus).toBe("not_attempted");
+    expect(read).toHaveBeenCalledTimes(1);
+    const blocked = await (await webGateway.fetch(request(), { ...env, WEB_ALLOWED_DOMAINS: "other.example.org" })).json() as { results: { pageStatus: string }[] };
+    expect(blocked.results[0]!.pageStatus).toBe("unavailable");
+    expect(read).toHaveBeenCalledTimes(1);
   });
   it("forwards owned-model calls only to the configured origin without following redirects", async () => {
     const fetchMock = vi.fn(async (_url: URL, options: RequestInit) => {

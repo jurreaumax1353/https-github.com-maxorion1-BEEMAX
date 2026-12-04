@@ -162,9 +162,13 @@ CreateWorkflowRequest:
   oneOf:
   - required: [workflow]
     not:
-      required: [type]
-      properties:
-        type: { const: research }
+      anyOf:
+      - required: [type]
+        properties:
+          type: { const: research }
+      - required: [autoExecute]
+        properties:
+          autoExecute: { type: boolean }
   - required: [type]
     properties:
       type: { const: research }
@@ -183,6 +187,9 @@ CreateWorkflowRequest:
       const: report-generation
     type:
       type: string
+    autoExecute:
+      type: boolean
+      description: Explicitly start a durable research execution after creating the workflow.
 RequeueWorkflowRequest:
   type: object
   required:
