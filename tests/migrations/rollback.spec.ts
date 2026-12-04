@@ -26,6 +26,8 @@ describe("guarded D1 rollbacks", () => {
     await bindings.DB.prepare("DELETE FROM workflows WHERE workflow_id=?").bind("wf-rollback").run();
   });
   it("removes empty new tables in reverse migration order", async () => {
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0025_icv_metadata_audit"]!);
+    expect(await bindings.DB.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name='icv_registry_metadata_audit'").first()).toBeNull();
     for (const [migration, tables] of [
       ["0024_icv_registry_foundation", ["icv_registry", "icv_lifecycle_events", "icv_assignments"]],
       ["0023_security_escalation_archive", ["security_escalations", "workflow_history_archive"]],

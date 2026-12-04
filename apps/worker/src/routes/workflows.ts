@@ -62,12 +62,16 @@ export async function workflowsApi(request: Request, env: Env): Promise<Response
     if ((path === "/api/workflows" || path === "/api/workflows/create") && request.method === "POST") {
       let body: Record<string, unknown>;
       try { body = await readObject(request); } catch { return json({ error: "Invalid request" }, 400); }
-      if (typeof body.name !== "string" || !body.name.trim() || body.name.length > 160 || body.module !== "max-sport" || body.workflow !== report.id)
+      const research = body.type === "research" && body.workflow === undefined;
+      if (typeof body.name !== "string" || !body.name.trim() || body.name.length > 160 || body.module !== "max-sport" ||
+          (body.type === "research" && body.workflow !== undefined) || (!research && body.workflow !== report.id))
         return json({ error: "A name, supported module and workflow are required" }, 400);
       const now = new Date().toISOString();
       const workflow: Workflow = { workflowId: crypto.randomUUID(), name: body.name.trim(), module: "max-sport", status: "draft", progress: 0,
-        assignedIcvs: [...report.sequence], steps: report.sequence.map((id) => ({ id, name: id, assignedIcv: id, status: "pending" })),
+        ...(research ? { type: "research" as const } : {}),
+        assignedIcvs: research ? [] : [...report.sequence], steps: research ? [] : report.sequence.map((id) => ({ id, name: id, assignedIcv: id, status: "pending" })),
         createdAt: now, createdBy: identity.id, correlationId: crypto.randomUUID() };
+      if (research) return json(await store.createQueuedResearch(workflow), 201);
       await engine.register(workflow);
       return json(workflow, 201);
     }

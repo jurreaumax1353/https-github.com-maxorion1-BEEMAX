@@ -20,6 +20,15 @@ export function parseIntent(query: string): PortalIntent {
     return { type: "tool", target: "max-sports", confidence: 1, originalQuery: query };
   const explicitNavigation = /\b(open|show|view|go to|navigate to)\b/i.test(normalized);
 
+  if (/^(?:please\s+)?(?:open|show|view|go to|navigate to)\s+(?:the\s+)?mission control[.!?]*$/i.test(normalized))
+    return { type: "navigate", target: "mission-control", confidence: 0.95, originalQuery: query };
+  if (/^(?:please\s+)?(?:open|show|view|go to|navigate to)\s+(?:the\s+)?security (?:center|centre)[.!?]*$/i.test(normalized))
+    return { type: "navigate", target: "security-center", confidence: 0.95, originalQuery: query };
+  if (/^(?:please\s+)?(?:open|show|view|go to|navigate to)\s+(?:the\s+)?governor dashboard[.!?]*$/i.test(normalized))
+    return { type: "navigate", target: "governor-dashboard", confidence: 0.95, originalQuery: query };
+  if (/^(?:please\s+)?(?:open|show|view|go to|navigate to)\s+(?:the\s+)?ecosystem topology[.!?]*$/i.test(normalized))
+    return { type: "navigate", target: "architect", confidence: 0.95, originalQuery: query };
+
   // Explicitly opening the forecasting workspace is navigation; forecasting tasks are simulation intents.
   if (explicitNavigation && /\bforecasting\b/i.test(normalized)) {
     return { type: "navigate", target: "forecasting", confidence: 0.95, originalQuery: query };

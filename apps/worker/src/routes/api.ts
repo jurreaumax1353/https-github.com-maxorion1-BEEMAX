@@ -3,6 +3,7 @@ import { universeApi } from "../universe-api";
 import { staffIdentity } from "../access";
 import { declaredRegistries, routeEcosystemRequest } from "./ecosystem-routing.js";
 import { workflowsApi } from "./workflows.js";
+import { icvRegistryApi } from "./icv-registry.js";
 import { securityApi } from "./security.js";
 import type { Env } from "../types";
 
@@ -19,6 +20,8 @@ export async function routeApi(request: Request, env: Env): Promise<Response> {
   const path = new URL(request.url).pathname;
   const security = await securityApi(request, env);
   if (security) return security;
+  const registry = await icvRegistryApi(request, env);
+  if (registry) return registry;
   const workflows = await workflowsApi(request, env);
   if (workflows) return workflows;
   if (path === "/api/registries") {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseIntent } from "../../bemax/routing/intent-parser";
 import { PortalRegistry } from "../../bemax/routing/registry";
+import { researchWorkflowCommand } from "../../bemax/routing/research-command";
 
 describe("BEEMAX intent routing", () => {
   it.each(["Forecast Revenue", "Future Marketplace Growth", "Run Projection", "Simulate scenario"])('%s becomes a MAX-SIM intent', (query) => {
@@ -38,4 +39,22 @@ describe("BEEMAX intent routing", () => {
 it("opens the sports tool only for an explicit create-game command", () => {
   expect(parseIntent("Create a football game.")).toMatchObject({ type: "tool", target: "max-sports" });
   expect(parseIntent("Do not create a football game")).toMatchObject({ type: "query" });
+});
+
+it("recognises only explicit research workflow creation requests", () => {
+  expect(researchWorkflowCommand('Create a workflow: "Research sportsbook regulations in New York."')).toBe("Research sportsbook regulations in New York.");
+  expect(researchWorkflowCommand("Create a research workflow: Sportsbook regulations")).toBe("Sportsbook regulations");
+  expect(researchWorkflowCommand("Do not create a workflow: Research regulations")).toBeNull();
+  expect(researchWorkflowCommand("Create a workflow: Publish a product")).toBeNull();
+  expect(researchWorkflowCommand("Research sportsbook regulations in New York")).toBeNull();
+});
+
+it.each([
+  ["Open Mission Control", "mission-control", "/portal/mission-control"],
+  ["Show Security Center", "security-center", "/governor/security"],
+  ["Show Governor Dashboard", "governor-dashboard", "/portal/governor"],
+  ["Show ecosystem topology", "architect", "/beemax/architect"],
+] as const)("routes %s to the requested workspace", (query, target, path) => {
+  expect(parseIntent(query)).toMatchObject({ type: "navigate", target });
+  expect(PortalRegistry[target].path).toBe(path);
 });

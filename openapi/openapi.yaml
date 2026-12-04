@@ -3,8 +3,8 @@ openapi: 3.1.0
 info:
   title: Portal-OS API
   version: 1.0.0
-  description: Implemented workflow and security APIs, the existing ICV host API,
-    and explicitly marked planned authentication, ICV governance, assignment and Governor
+  description: Implemented workflow, security and administrative ICV registry APIs, the existing ICV host API,
+    and explicitly marked planned authentication, other ICV governance, assignment and Governor
     APIs. Planned operations and permission labels are proposals, not implemented
     endpoints or grants.
 servers:
@@ -67,6 +67,16 @@ paths:
     $ref: ./paths/security.yaml#/path_security_alerts_id_resolve
   /security/alerts/{id}/archive:
     $ref: ./paths/security.yaml#/path_security_alerts_id_archive
+  /registry/icvs:
+    $ref: ./paths/icv-registry.yaml#/path_registry_icvs
+  /registry/icvs/{icvId}:
+    $ref: ./paths/icv-registry.yaml#/path_registry_icv
+  /registry/icvs/{icvId}/activate:
+    $ref: ./paths/icv-registry.yaml#/path_registry_icv_activate
+  /registry/icvs/{icvId}/suspend:
+    $ref: ./paths/icv-registry.yaml#/path_registry_icv_suspend
+  /registry/icvs/{icvId}/archive:
+    $ref: ./paths/icv-registry.yaml#/path_registry_icv_archive
   /icvs:
     $ref: ./paths/icvs.yaml#/path_icvs
   /icvs/{icvId}:
@@ -151,6 +161,10 @@ components:
   schemas:
     CreateICVRequest:
       $ref: ./schemas/icv.yaml#/CreateICVRequest
+    RegistryCreateICV:
+      $ref: ./schemas/icv-registry.yaml#/RegistryCreateICV
+    RegistryUpdateICV:
+      $ref: ./schemas/icv-registry.yaml#/RegistryUpdateICV
     UpdateICVRequest:
       $ref: ./schemas/icv.yaml#/UpdateICVRequest
     ICV:

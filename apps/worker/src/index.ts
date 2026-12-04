@@ -21,7 +21,7 @@ export { InstantSpaceDurableObject } from "./InstantSpaceDurableObject.js";
 
 async function withAuthorizationCode(request: Request, response: Response): Promise<Response> {
   const path = new URL(request.url).pathname;
-  if (![401, 403].includes(response.status) || !/^\/api\/(?:workflows|security)(?:\/|$)/.test(path)) return response;
+  if (![401, 403].includes(response.status) || !/^\/api\/(?:workflows|security|registry)(?:\/|$)/.test(path)) return response;
   const body = await response.clone().json().catch(() => ({})) as { error?: unknown };
   const message = typeof body.error === "string" ? body.error : "Access denied";
   const code = response.status === 401 ? "AUTH_001" : /^\/api\/workflows\/requeue\//.test(path) ? "AUTHZ_003" : "AUTHZ_002";
@@ -57,7 +57,7 @@ export default {
     const headers = new Headers({ Vary: "Origin", "Cache-Control": "no-store" });
     if (origin && allowed.includes(origin)) {
       headers.set("Access-Control-Allow-Origin", origin);
-      headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+      headers.set("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS");
       headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
     }
     if (origin && !allowed.includes(origin))

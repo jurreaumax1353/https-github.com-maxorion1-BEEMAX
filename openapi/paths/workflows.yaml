@@ -60,7 +60,7 @@ path_workflows:
   post:
     tags:
     - Workflows
-    summary: Create a draft workflow
+    summary: Create a workflow
     x-implementation-status: implemented
     x-required-role: Governor
     x-contract-test:
@@ -101,14 +101,14 @@ path_workflows:
             module: max-sport
             workflow: report-generation
     operationId: postWorkflows
-    description: Create a draft workflow.
+    description: Report workflows are created as drafts; explicit research workflows are queued atomically with no ICV assigned.
     security:
     - bearerAuth: []
 path_workflows_create:
   post:
     tags:
     - Workflows
-    summary: Create a draft workflow
+    summary: Create a workflow
     x-implementation-status: implemented
     x-required-role: Governor
     x-contract-test:
@@ -152,7 +152,7 @@ path_workflows_create:
             module: max-sport
             workflow: report-generation
     operationId: postWorkflowsCreate
-    description: Create a draft workflow.
+    description: Report workflows are created as drafts; explicit research workflows are queued atomically with no ICV assigned.
     security:
     - bearerAuth: []
 path_workflows_workflowId:

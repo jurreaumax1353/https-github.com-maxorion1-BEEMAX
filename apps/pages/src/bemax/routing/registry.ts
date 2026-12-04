@@ -22,4 +22,8 @@ export const PortalRegistry = {
   "max-sports": { key: "max-sports", path: "/portal/domains/max-sports", title: "MAX-SPORTS" },
   "max-games": { key: "max-games", path: "/portal/divisions/max-games", title: "MAX-GAMES" },
   topology: { key: "topology", path: "/portal/twin", title: "Ecosystem topology" },
+  "mission-control": { key: "mission-control", path: "/portal/mission-control", title: "Mission Control" },
+  "security-center": { key: "security-center", path: "/governor/security", title: "Security Center" },
+  "governor-dashboard": { key: "governor-dashboard", path: "/portal/governor", title: "Governor Dashboard" },
+  architect: { key: "architect", path: "/beemax/architect", title: "Ecosystem topology" },
 } as const satisfies Record<PortalTarget, PortalRoute>;

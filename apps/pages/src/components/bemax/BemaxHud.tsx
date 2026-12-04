@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { chatBemax, createConversation, getConversationMessages, searchMemory, type BemaxMemory, type WebSource } from "../../api/bemax";
 import { parseIntent } from "../../bemax/routing/intent-parser";
 import { routePortalIntent } from "../../bemax/routing/portal-router";
+import { researchWorkflowCommand } from "../../bemax/routing/research-command";
+import { createResearchWorkflow } from "../../api/workflows";
+import type { ApiError } from "../../api/client";
 import { SportsGameForm } from "./SportsGameForm";
 import { useGovernor } from "../../layouts/GovernorLayout";
 import { BemaxMemoryPanel } from "./BemaxMemoryPanel";
@@ -29,7 +32,11 @@ export function BemaxHud() {
   const [memoryError, setMemoryError] = useState("");
   const [activeTools, setActiveTools] = useState<BemaxToolStatus>("idle");
   const [lastPrompt, setLastPrompt] = useState("");
+  const [pendingResearch, setPendingResearch] = useState<string | null>(null);
+  const [createdWorkflowId, setCreatedWorkflowId] = useState("");
+  const [actionError, setActionError] = useState(false);
   const creation = useRef<Promise<{ id: string }> | null>(null);
+  const workflowInFlight = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,6 +60,17 @@ export function BemaxHud() {
 
   const handlePrompt = useCallback(async (prompt: string) => {
     setError(""); setResponse(""); setConfidence(undefined); setWebSources(undefined); setLastPrompt(prompt);
+    setPendingResearch(null); setCreatedWorkflowId(""); setActionError(false);
+    const research = researchWorkflowCommand(prompt);
+    if (research !== null) {
+      setMemories([]); setMemoryError("");
+      if (role !== "Governor") { setError("Governor permission required to create a workflow."); setActionError(true); return; }
+      if (research.length > 160) { setError("Workflow requests must be 160 characters or fewer."); setActionError(true); return; }
+      setMessages((previous) => [...previous, { role: "user", content: prompt }]);
+      setPendingResearch(research);
+      setActiveTools("idle");
+      return;
+    }
     const intent = parseIntent(prompt);
     if (intent.type === "tool" && intent.target === "max-sports") {
       if (role === "Governor") setSportsForm(true);
@@ -90,6 +108,24 @@ export function BemaxHud() {
     } finally { setLoading(false); }
   }, [conversationId, navigate, role, webSearch]);
 
+  const confirmResearch = useCallback(async () => {
+    if (!pendingResearch || workflowInFlight.current || role !== "Governor") return;
+    workflowInFlight.current = true;
+    const name = pendingResearch;
+    setPendingResearch(null); setLoading(true); setActiveTools("running"); setError("");
+    try {
+      const workflow = await createResearchWorkflow(name);
+      const message = `Queued research workflow “${workflow.name}”. No ICV is assigned and execution has not started.`;
+      setResponse(message); setCreatedWorkflowId(workflow.workflowId); setActiveTools("completed");
+      setMessages((previous) => [...previous, { role: "assistant", content: message }]);
+    } catch (cause) {
+      const status = cause instanceof Error ? (cause as ApiError).status : undefined;
+      const reason = cause instanceof Error ? cause.message : "Unable to create workflow.";
+      setError(status === undefined || status >= 500 ? `${reason} Check Mission Control before trying again; the outcome may be unknown.` : reason);
+      setActionError(true); setActiveTools("failed");
+    } finally { workflowInFlight.current = false; setLoading(false); }
+  }, [pendingResearch, role]);
+
   const retryLast = useCallback(() => { if (lastPrompt && !loading) void handlePrompt(lastPrompt); }, [handlePrompt, lastPrompt, loading]);
 
   return (
@@ -99,12 +135,17 @@ export function BemaxHud() {
       </header>
       <BemaxPromptInput onSubmit={handlePrompt} loading={loading} />
       <label className="bemax-web-option"><input type="checkbox" checked={webSearch} disabled={loading} onChange={(event) => setWebSearch(event.target.checked)} /> Search the web for answers (sends your question to the search service)</label>
+      {pendingResearch && <section className="panel" aria-label="Confirm research workflow"><h3>Confirm research workflow</h3>
+        <p>{pendingResearch}</p><p>The workflow will be queued for supervision.</p>
+        <button type="button" disabled={loading} onClick={() => void confirmResearch()}>Create workflow</button>{" "}
+        <button type="button" disabled={loading} onClick={() => setPendingResearch(null)}>Cancel</button></section>}
+      {createdWorkflowId && <p><Link to={`/mission-control/history/${encodeURIComponent(createdWorkflowId)}`}>View workflow in Mission Control</Link></p>}
       {sportsForm && role === "Governor" && <SportsGameForm onClose={() => setSportsForm(false)} />}
       <div className="bemax-hud__messages" role="log" aria-live="polite" aria-relevant="additions">
         {messages.length === 0 && <p className="bemax-hud__empty">Ask BEEMAX to open a Portal workspace or answer a question.</p>}
         {messages.map((message, index) => <article className={`bemax-hud__message is-${message.role}`} key={`${index}-${message.role}`}><span>{message.role === "user" ? "YOU" : "BEEMAX"}</span><p>{message.content}</p></article>)}
       </div>
-      <BemaxResponsePanel response={response} confidence={confidence} evidence={memories} webSources={webSources} loading={loading} error={error} onRetry={retryLast} />
+      <BemaxResponsePanel response={response} confidence={confidence} evidence={memories} webSources={webSources} loading={loading} error={error} onRetry={actionError ? undefined : retryLast} />
       <div className="bemax-hud__support-panels"><BemaxMemoryPanel memories={memories} loading={memoryLoading} error={memoryError} /><BemaxToolPanel onStatus={setActiveTools} /></div>
       <p className="bemax-hud__tool-status" aria-live="polite">Tool activity: {activeTools}</p>
       <footer className="bemax-hud__footer">Navigation opens Portal pages. MAX-SIM loads a recorded scenario and does not start a new simulation.</footer>
