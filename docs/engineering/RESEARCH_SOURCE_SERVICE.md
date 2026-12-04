@@ -6,7 +6,13 @@
 
 <!-- coderabbit-ai-generated-section:v1:995deb9fed2c6a21ef799b3f957bfb1b539fbc16b1665d0f0d9d746b3b21c333 -->
 
-The runtime can use a provider-neutral Cloudflare service binding named `RESEARCH_SOURCE`. No source service is configured in this repository. Set `RESEARCH_EXECUTION_MODE=research` only after deploying and validating a suitable service and satisfying the production release gates. The default mode remains the labelled demonstration. Starting a real research execution without the binding returns an error before claiming the assignment.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:1807e0f18d700380d7f91fc979ace4248d25a80d2fbe88c8e370c0e61a5f6ba6 -->
+
+The runtime can use a provider-neutral Cloudflare service binding named `RESEARCH_SOURCE`. A [curated non-Brave service](CURATED_RESEARCH_SERVICE.md) is implemented but has no approved catalog or deployed binding by default. Set `RESEARCH_EXECUTION_MODE=research` only after deploying and validating a suitable service and satisfying the production release gates. The default mode remains the labelled demonstration. Starting a real research execution without the binding returns an error before claiming the assignment.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Migration 0032 refuses to run while any existing research execution is running. Drain those executions and stop new claims before applying the migration. After the migration, older Worker code cannot start an unfenced execution; requests can fail until the updated Worker is deployed. The rollback refuses to discard active executions, research mode records, or persisted lease ownership; follow the release checklist and backup procedures rather than forcing a destructive rollback.
 

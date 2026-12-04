@@ -1,4 +1,4 @@
-import { boundedJson, hashExtractedText, publicWebUrl, sanitizeExternalText } from "./bemax/web/search.js";
+import { boundedJson, hashExtractedText, publicWebUrl, retryAfterSeconds, sanitizeExternalText } from "./bemax/web/search.js";
 
 export interface SearchResult { title: string; url: string; source: string; publishedAt: string; accessedAt: string; pageText: string; contentSha256: string }
 export interface ResearchResult {
@@ -13,7 +13,7 @@ export interface ResearchSourceAdapter {
   summarize(results: SearchResult[]): Promise<ResearchResult>;
 }
 export class ResearchSourceError extends Error {
-  constructor(readonly code: string, readonly retriable: boolean) { super(code); }
+  constructor(readonly code: string, readonly retriable: boolean, readonly retryAfterSeconds?: number) { super(code); }
 }
 
 function domainMatches(host: string, domain: string): boolean { return host === domain || host.endsWith(`.${domain}`); }
@@ -44,7 +44,13 @@ export class BoundResearchSourceAdapter implements ResearchSourceAdapter {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: query.trim() }), signal: AbortSignal.timeout(22000),
       });
     } catch { throw new ResearchSourceError("SOURCE_UNAVAILABLE", true); }
-    if (!response.ok) throw new ResearchSourceError("SOURCE_UNAVAILABLE", response.status === 429 || response.status >= 500);
+    if (!response.ok) {
+      const retriable = response.status === 429 || response.status >= 500;
+      const delay = retriable ? retryAfterSeconds(response.headers.get("Retry-After")) : undefined;
+      // Refuse excessively delayed sources rather than retry earlier than requested.
+      if (delay !== undefined && delay > 86400) throw new ResearchSourceError("SOURCE_RETRY_DELAY_UNSUPPORTED", false);
+      throw new ResearchSourceError("SOURCE_UNAVAILABLE", retriable, delay);
+    }
     let body: unknown;
     try { body = await boundedJson(response, 262144); } catch { throw new ResearchSourceError("INVALID_SOURCE_RESPONSE", false); }
     if (!body || typeof body !== "object" || !Array.isArray((body as { results?: unknown }).results)) throw new ResearchSourceError("INVALID_SOURCE_RESPONSE", false);

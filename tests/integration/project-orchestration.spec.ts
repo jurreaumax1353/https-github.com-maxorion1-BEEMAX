@@ -1,8 +1,9 @@
 import { applyD1Migrations, createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import worker from "../../apps/worker/src/index";
 import { processProject } from "../../apps/worker/src/project-orchestration";
+import sourceGateway, { WebDomainReader } from "../../apps/worker/src/research-source-gateway";
 import type { Env } from "../../apps/worker/src/types";
 import { signStaffJwt } from "../../apps/worker/src/staff-jwt";
 
@@ -145,6 +146,42 @@ describe("project recovery and fencing", () => {
     expect((await view(project.id)).status).toBe("paused");
     expect(await bindings.DB.prepare("SELECT COUNT(*) AS n FROM orchestration_results WHERE step_id=?").bind(project.steps[0]!.id).first()).toEqual({n:0});
   });
+});
+
+it("waits for the actual reader's crawl delay before retrying a research project",async()=>{
+  let now=Date.now();
+  const clock=vi.spyOn(Date,"now").mockImplementation(()=>now);
+  const storage=new Map<string,unknown>();
+  const state={storage:{get:async(key:string)=>storage.get(key),put:async(key:string,value:unknown)=>{storage.set(key,value);}},
+    blockConcurrencyWhile:async<T>(fn:()=>Promise<T>)=>fn()} as unknown as DurableObjectState;
+  const browser=vi.fn(async()=>Response.json({success:true,result:"Synthetic regulator excerpt for review."}));
+  const reader=new WebDomainReader(state,{WEB_ALLOWED_DOMAINS:"agency.gov",BROWSER:{quickAction:browser} as unknown as Pick<BrowserRun,"quickAction">});
+  const namespace={idFromName:(name:string)=>name,get:()=>({fetch:(url:string,init:RequestInit)=>reader.fetch(new Request(url,init))})} as unknown as DurableObjectNamespace;
+  const sourceEnv={WEB_DOMAIN_READER:namespace,WEB_ALLOWED_DOMAINS:"agency.gov",RESEARCH_SOURCE_CATALOG:JSON.stringify([{url:"https://agency.gov/rules",title:"Synthetic regulations",source:"Synthetic agency",publishedAt:new Date(now-1000).toISOString(),keywords:["synthetic","regulations"]}])};
+  const source={fetch:(url:string,init:RequestInit)=>sourceGateway.fetch(new Request(url,init),sourceEnv)} as unknown as Fetcher;
+  const configured={...runtime,RESEARCH_SOURCE:source};
+  vi.stubGlobal("fetch",vi.fn(async(url:string)=>{
+    expect(url).toBe("https://agency.gov/robots.txt");
+    return new Response("User-agent: MAXInternet\nCrawl-delay: 30\n");
+  }));
+  try {
+    const input={name:"Synthetic project",module:"max-sport",steps:[{key:"research",name:"Research synthetic regulations",capability:"research",dependsOn:[]}]};
+    const created=await call("/api/projects",input,crypto.randomUUID(),configured);expect(created.status).toBe(201);
+    const project=await created.json() as View;
+    const started=Date.now();
+    expect((await call(`/api/projects/${project.id}/start`,{},crypto.randomUUID(),configured)).status).toBe(202);
+    const pending=await bindings.DB.prepare("SELECT status,attempts,next_attempt_at FROM orchestration_steps WHERE project_id=?").bind(project.id).first<{status:string;attempts:number;next_attempt_at:string}>();
+    expect(pending).toMatchObject({status:"pending",attempts:1});
+    expect(Date.parse(pending!.next_attempt_at)).toBeGreaterThanOrEqual(started+30_000);
+    await processProject(configured,project.id);expect(browser).not.toHaveBeenCalled();
+    now+=30_001;
+    await bindings.DB.prepare("UPDATE orchestration_steps SET next_attempt_at='2000-01-01T00:00:00.000Z' WHERE project_id=?").bind(project.id).run();
+    await processProject(configured,project.id);
+    const current=await view(project.id);
+    expect(current.steps[0]?.status).toBe("review");
+    expect(browser).toHaveBeenCalledOnce();
+    expect(await bindings.DB.prepare("SELECT summary FROM orchestration_results WHERE step_id=?").bind(current.steps[0]!.id).first()).toEqual({summary:"Source excerpts collected for review."});
+  } finally {vi.unstubAllGlobals();clock.mockRestore();}
 });
 
 describe("project controls", () => {

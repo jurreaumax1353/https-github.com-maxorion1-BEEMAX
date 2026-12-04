@@ -209,7 +209,7 @@ export async function providers(env: Env) {
 export async function providerHealth(
   env: Env,
   id: string,
-  operationId = crypto.randomUUID(),
+  operationId: string = crypto.randomUUID(),
   recovery = false,
 ) {
   const p = (await providers(env)).find((p) => p.id === id);

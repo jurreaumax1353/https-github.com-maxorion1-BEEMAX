@@ -22,6 +22,7 @@ import type { Env } from "./types.js";
 export { ProductFactoryActor } from "./factory.js";
 export { MicrokernelProcessActor } from "./kernel.js";
 export { InstantSpaceDurableObject } from "./InstantSpaceDurableObject.js";
+export { ExaSearchQuota } from "./exa-web-gateway.js";
 
 async function withAuthorizationCode(request: Request, response: Response): Promise<Response> {
   const path = new URL(request.url).pathname;

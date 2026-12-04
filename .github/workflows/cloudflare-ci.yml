@@ -28,6 +28,9 @@ jobs:
       - run: npm run openapi:test-rules
       - run: npm run openapi:runtime
       - run: npx wrangler deploy --dry-run
+      - run: npx wrangler deploy --dry-run --config wrangler.research-source.toml
+      - run: npx wrangler deploy --dry-run --config wrangler.exa-search.toml
+      - run: npx wrangler deploy --dry-run --config wrangler.project-icv.toml
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - name: Save tested Portal assets

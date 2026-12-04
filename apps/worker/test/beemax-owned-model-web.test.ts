@@ -1,5 +1,5 @@
 import { applyD1Migrations, createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
 import worker from "../src/index";
 import type { Env } from "../src/types";
@@ -8,6 +8,7 @@ import { publicWebUrl, searchWeb } from "../src/bemax/web/search";
 const bindings = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[] };
 const headers = { Authorization: "Bearer synthetic-test-token", Origin: "http://localhost:5173", "Content-Type": "application/json" };
 beforeAll(async () => { await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS); });
+afterEach(() => vi.unstubAllGlobals());
 async function call(path: string, body: unknown, extra: Partial<Env> = {}, auth = true) {
   const ctx = createExecutionContext();
   const response = await worker.fetch(new Request(`https://portal.test${path}`, {
@@ -23,6 +24,28 @@ const config = JSON.stringify([
 ]);
 
 describe("owned model and opt-in web search", () => {
+  it("uses Exa inside the Portal Worker only when explicitly enabled and requested", async () => {
+    const upstream = vi.fn(async () => Response.json({ results: [{ url: "https://agency.gov/rules", title: "Synthetic source", highlights: ["Synthetic cached passage"] }] }));
+    vi.stubGlobal("fetch", upstream);
+    const model = { fetch: async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(init.body as string);
+      return Response.json({ providerId: body.providerId, operationId: body.operationId, costUsd: 0, output: { text: "Synthetic answer" } });
+    } } as unknown as Fetcher;
+    expect(bindings.EXA_SEARCH_QUOTA).toBeDefined();
+    const extra: Partial<Env> = { INTELLIGENCE_PROVIDERS: config, BEEMAX_MODEL: model, EXA_SEARCH_ENABLED: "true", EXA_API_KEY: "synthetic-key" };
+    const { id } = await (await call("/api/bemax/conversations", {}, extra)).json() as { id: string };
+    expect((await call("/api/bemax/chat", { conversationId: id, message: "No search" }, extra)).status).toBe(200);
+    expect(upstream).not.toHaveBeenCalled();
+    expect((await call("/api/bemax/chat", { conversationId: id, message: "Search this", webSearch: true }, { ...extra, EXA_SEARCH_ENABLED: undefined })).status).toBe(503);
+    expect(upstream).not.toHaveBeenCalled();
+    const searched = await call("/api/bemax/chat", { conversationId: id, message: "Search this", webSearch: true }, extra);
+    expect(searched.status).toBe(200);
+    expect(await searched.json()).toMatchObject({ response: "Synthetic answer", webSources: [{ url: "https://agency.gov/rules", snippet: "Synthetic cached passage", pageStatus: "not_attempted" }] });
+    expect(upstream).toHaveBeenCalledOnce();
+    const custom = vi.fn(async () => Response.json({ results: [] }));
+    expect((await call("/api/bemax/chat", { conversationId: id, message: "Other search", webSearch: true }, { ...extra, BEEMAX_WEB_SEARCH: { fetch: custom } as unknown as Fetcher })).status).toBe(200);
+    expect(custom).toHaveBeenCalledOnce();expect(upstream).toHaveBeenCalledOnce();
+  });
   it("uses the owned binding, sends only explicitly requested search queries, and returns safe sources", async () => {
     const search = vi.fn(async (_url: string, init: RequestInit) => {
       expect(JSON.parse(init.body as string)).toEqual({ query: "What changed today?" });

@@ -94,6 +94,20 @@ describe("supervised research demonstration", () => {
     expect((await call(`/api/workflows/${workflowId}/complete`, "POST", { reason: "Reviewed synthetic source evidence" })).status).toBe(200);
     expect(await (await call(`/api/workflows/${workflowId}`)).json()).toMatchObject({ status: "completed" });
   });
+  it("schedules research after the source's requested retry delay", async () => {
+    const { assignmentId } = await prepared();
+    await call(`/api/assignments/${assignmentId}/accept`, "POST");
+    let calls=0;
+    const source={fetch:async()=>{calls++;return new Response(null,{status:429,headers:{"Retry-After":"120"}});}} as unknown as Fetcher;
+    const start=Date.now();
+    expect((await call(`/api/runtime/assignments/${assignmentId}/execute`, "POST", undefined, "synthetic-test-token", crypto.randomUUID(),
+      { RESEARCH_EXECUTION_MODE:"research", RESEARCH_SOURCE:source })).status).toBe(200);
+    const pending=await bindings.DB.prepare("SELECT status,retry_count,next_retry_at FROM research_executions WHERE assignment_id=?").bind(assignmentId).first<{status:string;retry_count:number;next_retry_at:string}>();
+    expect(pending).toMatchObject({status:"running",retry_count:1});
+    expect(Date.parse(pending!.next_retry_at)).toBeGreaterThanOrEqual(start+120_000);
+    await recoverResearchExecutions(bindings.DB,source);
+    expect(calls).toBe(1);
+  });
   it("rejects stale regulatory sources without creating a result", async () => {
     const { workflowId, assignmentId } = await prepared();
     await call(`/api/assignments/${assignmentId}/accept`, "POST");

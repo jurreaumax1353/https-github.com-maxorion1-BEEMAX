@@ -39,4 +39,9 @@ describe("research source policy", () => {
     const instance = new BoundResearchSourceAdapter({ fetch: async () => new Response(null, { status: 503 }) } as unknown as Fetcher, "Research regulations");
     await expect(instance.search("Research regulations")).rejects.toEqual(new ResearchSourceError("SOURCE_UNAVAILABLE", true));
   });
+  it("propagates bounded source retry delays and rejects unsupported delays", async () => {
+    const withDelay = (delay: string) => new BoundResearchSourceAdapter({ fetch: async () => new Response(null, { status: 429, headers: { "Retry-After": delay } }) } as unknown as Fetcher, "Research regulations");
+    await expect(withDelay("120").search("Research regulations")).rejects.toMatchObject({ code: "SOURCE_UNAVAILABLE", retriable: true, retryAfterSeconds: 120 });
+    await expect(withDelay("86401").search("Research regulations")).rejects.toMatchObject({ code: "SOURCE_RETRY_DELAY_UNSUPPORTED", retriable: false });
+  });
 });

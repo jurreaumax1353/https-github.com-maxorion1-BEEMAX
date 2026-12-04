@@ -18,6 +18,18 @@ export async function hashExtractedText(value: string): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/** Convert an HTTP Retry-After value to seconds without retrying before its deadline. */
+export function retryAfterSeconds(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const trimmed = value.trim();
+  if (/^\d+$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    return Number.isSafeInteger(seconds) ? seconds : Number.MAX_SAFE_INTEGER;
+  }
+  const timestamp = Date.parse(trimmed);
+  return Number.isFinite(timestamp) ? Math.max(0, Math.ceil((timestamp - Date.now()) / 1000)) : undefined;
+}
+
 /** Only public HTTPS links are returned; the Worker never fetches arbitrary result URLs. */
 export function publicWebUrl(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length > 2048) return undefined;
@@ -60,10 +72,11 @@ export async function searchWeb(env: Env, query: string): Promise<WebSource[]> {
   } catch { throw new Error("Web search is unavailable. Turn off 'Search the web for answers' to chat without it."); }
   if (!response.ok) {
     let code: unknown;
-    if (response.status === 503) {
+    if (response.status === 429 || response.status === 503) {
       try { code = (await boundedJson(response, 2048) as { code?: unknown })?.code; } catch { /* Use the generic error. */ }
     }
     const recovery = "Turn off 'Search the web for answers' to chat without it.";
+    if (code === "WEB_SEARCH_QUOTA_EXHAUSTED") throw new Error(`Web search limit reached. Try again next month. ${recovery}`);
     if (code === "BRAVE_SEARCH_NOT_CONFIGURED") throw new Error(`Web search needs a Brave Search API key. ${recovery}`);
     if (code === "BRAVE_SEARCH_AUTH_FAILED") throw new Error(`Brave Search rejected the request. Check the search service API key and access. ${recovery}`);
     throw new Error(`Web search is unavailable. ${recovery}`);

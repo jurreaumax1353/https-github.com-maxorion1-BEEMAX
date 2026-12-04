@@ -57,7 +57,7 @@ export async function runResearchExecution(db: D1Database, execution: Execution,
     const attempts = execution.retry_count + 1;
     const now = new Date();
     if (transient && attempts < 5) {
-      const delay = [5, 15, 30, 60][attempts - 1]!;
+      const delay = Math.max([5, 15, 30, 60][attempts - 1]!, cause instanceof ResearchSourceError ? cause.retryAfterSeconds ?? 0 : 0);
       const next = new Date(now.getTime() + delay * 1000).toISOString();
       await db.prepare(`UPDATE research_executions SET retry_count=?,last_error=?,next_retry_at=?,expires_at=?,
         lease_owner=NULL,lease_acquired_at=NULL,lease_expires_at=NULL

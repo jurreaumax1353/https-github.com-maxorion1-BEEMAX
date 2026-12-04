@@ -16,7 +16,13 @@ Mission Control creates a four-step research, analysis, writing and review plan 
 
 ## Required services
 
-The research step uses the provider-neutral `RESEARCH_SOURCE` binding documented in [Research source service](RESEARCH_SOURCE_SERVICE.md). No real source service is configured here. Other steps use a trusted `PROJECT_ICV_EXECUTOR` service binding, also absent by default. Registry declarations are not evidence that executors exist. The start request checks that each ICV is active and its required service is configured. Production start and review also require a live Governor JWT session and `PROJECT_ORCHESTRATION_ENABLED=true`; the flag is not enabled by this change.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:60f2654b3fa86e0fd6686172e75bc39667c1055e1c56231dff7bdb624f0c6346 -->
+
+The research step uses the provider-neutral `RESEARCH_SOURCE` binding documented in [Research source service](RESEARCH_SOURCE_SERVICE.md). A curated source implementation is available but no real source service is configured here. Other steps use the [project ICV executor](PROJECT_ICV_EXECUTOR.md) through `PROJECT_ICV_EXECUTOR`; its binding and enable flag are also absent by default. Registry declarations are not evidence that executors are running. The start request checks that each ICV is active and its required service is configured. Production start and review also require a live Governor JWT session and `PROJECT_ORCHESTRATION_ENABLED=true`; the flag is not enabled by this change.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 The executor receives `POST https://project-icv.internal/execute` with `Idempotency-Key` equal to the stable step ID. Its JSON request includes projectId, stepId, workflowId, assignmentId, icvId, capability, task and reviewedInputs. The response must return the same projectId, stepId, assignmentId and icvId, a nonempty summary, and an object payload. Responses are limited to 64 KiB. A trusted executor must durably deduplicate the operation key and must not perform unrelated or unapproved side effects: this runtime can fence result commits but cannot make a remote service idempotent. The service must enforce its own input, model, data and tool policies. Never connect an arbitrary user-supplied URL.
 

@@ -115,7 +115,8 @@ export async function processProject(env: Env, projectId: string): Promise<void>
       const code = error instanceof ResearchSourceError ? error.code : "PERSISTENCE_FAILED";
       const retry = error instanceof ResearchSourceError ? error.retriable : error instanceof Error && /SQLITE_BUSY|SQLITE_LOCKED|database is locked|timeout|temporar/i.test(error.message);
       if (retry && step.attempts < 3) {
-        const current = new Date(), next = new Date(current.getTime() + (step.attempts === 1 ? 5000 : 15000));
+        const delay = Math.max(step.attempts === 1 ? 5 : 15, error instanceof ResearchSourceError ? error.retryAfterSeconds ?? 0 : 0);
+        const current = new Date(), next = new Date(current.getTime() + delay * 1000);
         await env.DB.prepare(`UPDATE orchestration_steps SET status='pending',failure_code=?,next_attempt_at=?,updated_at=?,lease_owner=NULL,lease_expires_at=NULL
           WHERE id=? AND status='running' AND lease_owner=? AND lease_expires_at>?`)
           .bind(code, next.toISOString(), current.toISOString(), step.id, token, current.toISOString()).run();
