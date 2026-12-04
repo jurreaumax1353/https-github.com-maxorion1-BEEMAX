@@ -5,6 +5,16 @@ const bindings = env as unknown as { DB: D1Database; TEST_MIGRATIONS: D1Migratio
 beforeEach(async () => { await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS); });
 const exists = async (name: string) => !!await bindings.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").bind(name).first();
 describe("guarded D1 rollbacks", () => {
+  it("refuses to discard seller submissions and review history", async () => {
+    await bindings.DB.prepare("INSERT INTO customer_accounts(id,identity_subject,name) VALUES('rollback-seller','rollback-subject','Seller')").run();
+    await bindings.DB.prepare(`INSERT INTO marketplace_seller_submissions(id,customer_id,request_key,request_hash,title,summary,category,price_minor,currency,file_name,file_bytes,content_sha256,content_base64,rights_confirmed)
+      VALUES('rollback-submission','rollback-seller','request-key','hash','Title','Summary','art',0,'USD','test.txt',1,'hash','eA==',1)`).run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0036_marketplace_seller_submissions"]!)).rejects.toThrow(/CHECK/);
+    expect(await bindings.DB.prepare("SELECT id FROM marketplace_seller_submissions WHERE id='rollback-submission'").first()).not.toBeNull();
+    await bindings.DB.prepare("DELETE FROM marketplace_seller_submission_events WHERE submission_id='rollback-submission'").run();
+    await bindings.DB.prepare("DELETE FROM marketplace_seller_submissions WHERE id='rollback-submission'").run();
+    await bindings.DB.prepare("DELETE FROM customer_accounts WHERE id='rollback-seller'").run();
+  });
   it("refuses to discard ICV registrations or audit history", async () => {
     const now = new Date().toISOString();
     await bindings.DB.prepare("INSERT INTO icv_registry(id,name,role,domain,status,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
@@ -26,6 +36,8 @@ describe("guarded D1 rollbacks", () => {
     await bindings.DB.prepare("DELETE FROM workflows WHERE workflow_id=?").bind("wf-rollback").run();
   });
   it("removes empty new tables in reverse migration order", async () => {
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0036_marketplace_seller_submissions"]!);
+    expect(await exists("marketplace_seller_submissions")).toBe(false);
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0035_project_icv_executor"]!);
     expect(await exists("project_icv_operations")).toBe(false);
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0034_project_orchestration"]!);

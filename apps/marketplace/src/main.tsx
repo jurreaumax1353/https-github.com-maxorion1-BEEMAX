@@ -12,6 +12,8 @@ import {
 import { useApi } from "../../pages/src/hooks/useApi";
 import { request, post, price, type Item } from "./api";
 import { UnifiedHUD } from "./components/UnifiedHUD";
+import { SellerSubmissions } from "./components/SellerSubmissions";
+import { ArtStudio } from "./components/ArtStudio";
 import "./style.css";
 
 const categories = [
@@ -95,6 +97,7 @@ function Catalog({ category = "products" }: { category?: string }) {
           <div className="eyebrow">EXPLORE MAX</div>
           <h1>{current?.[1]}</h1>
           <p>{current?.[2]}.</p>
+          {category === "art" && <Link className="button primary" to="/art/studio">Open MAX-ART Studio ↗</Link>}
         </section>
       )}
 
@@ -640,8 +643,10 @@ function App() {
             </NavLink>
           ))}
           <NavLink to="/hud">HUD</NavLink>
+          <NavLink to="/art/studio">Art Studio</NavLink>
         </nav>
         <div className="account-nav">
+          <Link to="/sell">Sell</Link>
           <Link to="/library">Library</Link>
           <Link to="/account" className="account-link">
             Account ↗
@@ -659,11 +664,13 @@ function App() {
             />
           ))}
           <Route path="hud" element={<UnifiedHUD />} />
+          <Route path="art/studio" element={<ArtStudio />} />
           <Route path="product/:slug" element={<Product />} />
           <Route path="creators/:slug" element={<Creator />} />
           <Route path="library" element={<Library />} />
           <Route path="downloads" element={<Downloads />} />
           <Route path="account" element={<Account />} />
+          <Route path="sell" element={<SellerSubmissions />} />
           <Route
             path="*"
             element={

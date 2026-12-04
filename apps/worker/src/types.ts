@@ -1,4 +1,5 @@
 export interface Env {
+  MARKETPLACE_SELLER_UPLOADS_ENABLED?: string;
   INTELLIGENCE_GATEWAY?: Fetcher;
   BEEMAX_MODEL?: Fetcher;
   BEEMAX_WEB_SEARCH?: Fetcher;

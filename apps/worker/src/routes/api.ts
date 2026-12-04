@@ -1,6 +1,7 @@
 import { substrateApi } from "../substrate-api";
 import { universeApi } from "../universe-api";
 import { staffIdentity } from "../access";
+import { sellerReviewApi } from "../marketplace-seller";
 import { declaredRegistries, routeEcosystemRequest } from "./ecosystem-routing.js";
 import { workflowsApi } from "./workflows.js";
 import { icvRegistryApi } from "./icv-registry.js";
@@ -20,6 +21,8 @@ const json = (value: unknown, status = 200) => Response.json(value, { status });
 
 export async function routeApi(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const path = new URL(request.url).pathname;
+  const sellerReview = await sellerReviewApi(request, env);
+  if (sellerReview) return sellerReview;
   const security = await securityApi(request, env);
   if (security) return security;
   const registry = await icvRegistryApi(request, env);

@@ -5,6 +5,7 @@ import type { MarketplaceOperations as Data } from "../api/universe";
 import { useApi } from "../hooks/useApi";
 import { AsyncState } from "../components/AsyncState";
 import { BemaxHud } from "../components/bemax/BemaxHud";
+import { SellerReview } from "../components/SellerReview";
 const load = (signal?: AbortSignal) =>
   api<Data>("/api/marketplace/operations", { signal });
 
@@ -20,6 +21,7 @@ export default function MarketplaceOperations() {
   const state = useApi(load, 15000);
   const [showBemax, setShowBemax] = useState(false);
   const [openedBemax, setOpenedBemax] = useState(false);
+  const [showSubmissions, setShowSubmissions] = useState(false);
   return (
     <>
       <div className="page-heading">
@@ -45,6 +47,10 @@ export default function MarketplaceOperations() {
           <p className="muted">BEEMAX does not automatically receive Marketplace data. Include any details you want it to consider.</p>
           {openedBemax && <BemaxHud />}
         </div>
+      </section>
+      <section className="panel">
+        <button type="button" aria-expanded={showSubmissions} onClick={() => setShowSubmissions(!showSubmissions)}>{showSubmissions ? "Hide seller submissions" : "Review seller submissions"}</button>
+        {showSubmissions && <SellerReview />}
       </section>
       <AsyncState {...state} retry={state.reload} />
       {state.data && (
