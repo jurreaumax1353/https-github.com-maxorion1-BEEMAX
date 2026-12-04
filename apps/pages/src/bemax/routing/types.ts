@@ -13,7 +13,11 @@ export type PortalTarget =
   | "max-sim"
   | "max-sports"
   | "max-games"
-  | "topology";
+  | "topology"
+  | "mission-control"
+  | "security-center"
+  | "governor-dashboard"
+  | "architect";
 
 export type PortalIntentType = "navigate" | "query" | "simulate" | "tool";
 

@@ -29,6 +29,8 @@ Workflow:
       type: string
     module:
       type: string
+    type:
+      const: research
     status:
       $ref: ../openapi.yaml#/components/schemas/WorkflowStatus
     progress:
@@ -153,7 +155,19 @@ CreateWorkflowRequest:
   required:
   - name
   - module
-  - workflow
+  oneOf:
+  - required: [workflow]
+    not:
+      required: [type]
+      properties:
+        type: { const: research }
+  - required: [type]
+    properties:
+      type: { const: research }
+    not:
+      required: [workflow]
+      properties:
+        workflow: {}
   properties:
     name:
       type: string
@@ -163,6 +177,8 @@ CreateWorkflowRequest:
       const: max-sport
     workflow:
       const: report-generation
+    type:
+      type: string
 RequeueWorkflowRequest:
   type: object
   required:

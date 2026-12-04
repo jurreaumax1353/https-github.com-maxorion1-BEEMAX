@@ -17,4 +17,5 @@ export const getWorkflowHistory = (page: number, pageSize: number, signal?: Abor
   return api<PagedWorkflowHistory>(`/api/workflows/history?${params}`, { signal });
 };
 export const createWorkflow = (name: string) => api<Workflow>("/api/workflows/create", { method: "POST", body: JSON.stringify({ name, module: "max-sport", workflow: "report-generation" }) });
+export const createResearchWorkflow = (name: string) => api<Workflow>("/api/workflows", { method: "POST", body: JSON.stringify({ name, module: "max-sport", type: "research" }) });
 export const workflowAction = (id: string, action: "queue" | "requeue" | "cancel" | "archive", reason?: string) => api<{ success: boolean; workflowId: string; status: string }>(`/api/workflows/${action}/${encodeURIComponent(id)}`, { method: "POST", ...(action === "requeue" ? { body: JSON.stringify({ reason }) } : {}) });

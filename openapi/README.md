@@ -4,7 +4,13 @@
 
 `openapi.yaml` is the entry point. Path and schema files are bundled with `npm run openapi:bundle`; `npm run openapi:lint` runs structural validation, Spectral and governance checks. The CI workflow runs both and the contract-driven API tests.
 
-Operations marked `x-implementation-status: planned` describe future interfaces and are not available. The current staff credential is an opaque bearer token, not a JWT. Administrative ICV APIs, refresh sessions, retention jobs and permission grants for the proposed roles remain planned. Topology examples are synthetic and do not indicate live health.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b48fca08cb9b60aacf88439a17803164746e615c833b78632859379447c33293 -->
+
+Operations marked `x-implementation-status: planned` describe future interfaces and are not available. The current staff credential is an opaque bearer token, not a JWT. Governor-only administrative ICV registrations are available under `/registry/icvs`; these records do not establish deployment or grant capabilities. The separate `/icvs` host runtime remains unchanged. Refresh sessions, retention jobs and permission grants for proposed roles remain planned. Topology examples are synthetic and do not indicate live health.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated:v1 -->
 

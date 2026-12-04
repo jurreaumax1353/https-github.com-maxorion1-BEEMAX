@@ -31,7 +31,7 @@
     "scope": "workflow list and history (separate signed cursors)"
   },
   "notes": [
-    "Only the declared report-generation workflow for max-sport can be created.",
+    "The existing report-generation workflow is created as a draft. An explicitly requested research workflow is created and queued atomically, with no assigned ICV or execution.",
     "State changes and audit events are written atomically to D1; requeue preserves failed attempts.",
     "No endpoint starts or completes ICV execution; workflow state is not proof of execution.",
     "Page-based history works without a signing key; cursor-based pagination fails closed when a cursor is required and the key is missing.",

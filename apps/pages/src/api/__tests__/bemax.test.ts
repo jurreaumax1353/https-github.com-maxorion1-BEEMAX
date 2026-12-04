@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, apiWithRetry, makeApiError } from "../client";
+import { createResearchWorkflow } from "../workflows";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -28,5 +29,15 @@ describe("BEEMAX API reliability", () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { "Content-Type": "application/json" } })); vi.stubGlobal("fetch", fetchMock);
     await expect(apiWithRetry("/api/bemax/memory?q=test")).rejects.toMatchObject({ status: 401 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it("submits an explicit research workflow once and never retries an uncertain write", async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new Error("offline"));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(createResearchWorkflow("Research regulations")).rejects.toThrow("offline");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, options] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("/api/workflows");
+    expect(options.method).toBe("POST");
+    expect(JSON.parse(options.body as string)).toEqual({ name: "Research regulations", module: "max-sport", type: "research" });
   });
 });

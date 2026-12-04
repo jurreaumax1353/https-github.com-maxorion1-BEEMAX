@@ -10,7 +10,8 @@ export async function auditSecurityDenial(env: Env, request: Request, status: nu
   const identity = await staffIdentity(request, env);
   const resource = path === "/api/session" ? "session" : path.startsWith("/api/security/") ? "security.audit" : path.startsWith("/api/governor/") ? "governor" : path === "/api/workflows/history" ? "workflow.history.read"
     : /^\/api\/workflows\/history\//.test(path) ? "workflow.history.detail"
-    : /^\/api\/workflows\/requeue\//.test(path) ? "workflow.requeue" : /^\/api\/workflows(?:\/|$)/.test(path) ? "workflow.manage" : "api.other";
+    : /^\/api\/workflows\/requeue\//.test(path) ? "workflow.requeue" : /^\/api\/workflows(?:\/|$)/.test(path) ? "workflow.manage"
+    : /^\/api\/registry\/icvs(?:\/|$)/.test(path) ? "icv.registry" : "api.other";
   const type = status === 401 ? "auth_failure" : "permission_denied";
   const reason = status === 401 ? "authentication_required" : "insufficient_permissions";
   const now = new Date().toISOString();

@@ -17,6 +17,26 @@ export class D1WorkflowStore implements WorkflowStore {
       workflow.progress, workflow.correlationId, this.actor, workflow.createdAt, now, this.actor, JSON.stringify(workflow)).first<{ workflow_id: string }>();
     return result !== null;
   }
+  /** Create the research draft and queue it in one D1 transaction, recording both transitions. */
+  async createQueuedResearch(workflow: Workflow): Promise<Workflow> {
+    if (workflow.createdBy !== this.actor || workflow.type !== "research" || workflow.status !== "draft" ||
+        !/^[A-Za-z0-9_-]{1,120}$/.test(workflow.workflowId) || !workflow.name.trim() || workflow.name.length > 160 ||
+        workflow.module !== "max-sport" || !workflow.correlationId.trim() || !Number.isFinite(Date.parse(workflow.createdAt)) ||
+        workflow.progress !== 0 || workflow.assignedIcvs.length || workflow.steps.length ||
+        workflow.failedAttempts?.length || workflow.archivedFrom !== undefined || workflow.completedAt !== undefined)
+      throw new Error("Invalid research workflow");
+    const now = new Date().toISOString();
+    const queued: Workflow = { ...workflow, status: "queued" };
+    const results = await this.db.batch([
+      this.db.prepare(`INSERT INTO workflows(workflow_id,name,module_name,status,progress,correlation_id,created_by,created_at,updated_at,updated_by,revision,payload)
+        VALUES(?,?,?,?,?,?,?,?,?,?,1,?) RETURNING workflow_id`).bind(workflow.workflowId, workflow.name, workflow.module, workflow.status, workflow.progress,
+        workflow.correlationId, this.actor, workflow.createdAt, now, this.actor, JSON.stringify(workflow)),
+      this.db.prepare(`UPDATE workflows SET status=?,updated_at=?,updated_by=?,revision=revision+1,payload=?
+        WHERE workflow_id=? AND revision=1 AND status='draft' RETURNING workflow_id`).bind("queued", now, this.actor, JSON.stringify(queued), workflow.workflowId),
+    ]);
+    if (results[0]?.results.length !== 1 || results[1]?.results.length !== 1) throw new Error("Research workflow was not queued");
+    return queued;
+  }
   async replace(id: string, expectedRevision: number, workflow: Workflow): Promise<boolean> {
     if (!workflow.createdBy) throw new Error("Workflow creator is required");
     const result = await this.db.prepare(`UPDATE workflows SET name=?,module_name=?,status=?,progress=?,updated_at=?,updated_by=?,transition_reason=?,revision=revision+1,payload=?

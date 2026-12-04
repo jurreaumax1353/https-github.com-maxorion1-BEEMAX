@@ -17,6 +17,7 @@ export interface Workflow {
   workflowId: string;
   name: string;
   module: string;
+  type?: "research";
   status: WorkflowStatus;
   progress: number;
   assignedIcvs: string[];

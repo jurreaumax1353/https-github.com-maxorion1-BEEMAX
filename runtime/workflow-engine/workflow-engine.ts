@@ -30,6 +30,7 @@ export class InMemoryWorkflowStore implements WorkflowStore {
 function validate(workflow: Workflow): void {
   if (!workflow || typeof workflow.workflowId !== "string" || !workflow.workflowId.trim() ||
       typeof workflow.name !== "string" || !workflow.name.trim() || typeof workflow.module !== "string" || !workflow.module.trim() ||
+      (workflow.type !== undefined && workflow.type !== "research") ||
       !Object.hasOwn(workflowTransitions, workflow.status) || !Number.isFinite(workflow.progress) ||
       workflow.progress < 0 || workflow.progress > 100 || !Array.isArray(workflow.assignedIcvs) ||
       !workflow.assignedIcvs.every((id) => typeof id === "string" && !!id.trim()) || !Array.isArray(workflow.steps) ||
@@ -66,7 +67,8 @@ export class WorkflowEngine {
     if (partial.workflowId !== undefined && partial.workflowId !== id) throw new Error("Workflow ID cannot change");
     if ((partial.createdAt !== undefined && partial.createdAt !== existing.createdAt) ||
         (partial.createdBy !== undefined && partial.createdBy !== existing.createdBy) ||
-        (partial.correlationId !== undefined && partial.correlationId !== existing.correlationId))
+        (partial.correlationId !== undefined && partial.correlationId !== existing.correlationId) ||
+        (Object.hasOwn(partial, "type") && partial.type !== existing.type))
       throw new Error("Workflow lineage cannot change");
     if (partial.failedAttempts !== undefined) throw new Error("Failed attempt history cannot be changed");
     if (partial.archivedFrom !== undefined) throw new Error("Archive history cannot be changed");

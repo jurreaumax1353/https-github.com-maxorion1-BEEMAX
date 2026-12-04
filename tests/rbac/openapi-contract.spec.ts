@@ -10,7 +10,7 @@ type Operation = { "x-implementation-status"?: string; "x-required-role"?: strin
 const bindings = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[]; TEST_OPENAPI: string };
 const spec = JSON.parse(bindings.TEST_OPENAPI) as { servers: { url: string }[]; paths: Record<string, Record<string, Operation>>; components: { schemas: Record<string, Schema>; responses: Record<string, ResponseSpec> } };
 const operations = Object.entries(spec.paths).flatMap(([path, item]) => Object.entries(item)
-  .filter(([method, op]) => ["get", "post", "put", "delete"].includes(method) && op["x-implementation-status"] === "implemented" && op["x-required-role"] === "Governor")
+  .filter(([method, op]) => ["get", "post", "put", "patch", "delete"].includes(method) && op["x-implementation-status"] === "implemented" && op["x-required-role"] === "Governor")
   .map(([method, op]) => ({ path, method, op })));
 beforeAll(async () => { await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS); });
 function responseSpec(response: ResponseSpec): ResponseSpec {

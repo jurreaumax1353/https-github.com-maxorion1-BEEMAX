@@ -22,6 +22,13 @@ describe("portal Worker origin policy", () => {
     expect(preflight.headers.get("Access-Control-Allow-Origin")).toBe(origin);
     expect(preflight.headers.get("Access-Control-Allow-Headers")).toContain("Authorization");
 
+    const registryPreflight = await worker.fetch(new Request(`${origin}/api/registry/icvs/research-icv`, {
+      method: "OPTIONS",
+      headers: { Origin: origin, "Access-Control-Request-Method": "PATCH", "Access-Control-Request-Headers": "content-type,authorization" },
+    }), bindings, context);
+    expect(registryPreflight.status).toBe(204);
+    expect(registryPreflight.headers.get("Access-Control-Allow-Methods")).toContain("PATCH");
+
     const response = await worker.fetch(new Request(`${origin}/api/bemax/conversations`, {
       method: "POST",
       headers: { Origin: origin, "Content-Type": "application/json" },
