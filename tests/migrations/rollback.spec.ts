@@ -26,6 +26,17 @@ describe("guarded D1 rollbacks", () => {
     await bindings.DB.prepare("DELETE FROM workflows WHERE workflow_id=?").bind("wf-rollback").run();
   });
   it("removes empty new tables in reverse migration order", async () => {
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0031_research_orchestration"]!);
+    expect(await exists("research_orchestration_jobs")).toBe(false);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0030_runtime_observability"]!);
+    expect(await exists("runtime_event_metadata")).toBe(false);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0029_capability_registry"]!);
+    expect(await exists("capability_registry")).toBe(false);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0028_staff_sessions"]!);
+    for (const table of ["staff_sessions", "staff_refresh_tokens", "staff_refresh_rotations", "staff_refresh_replays", "staff_revocations", "staff_login_attempts"]) expect(await exists(table)).toBe(false);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0027_demonstration_completion"]!);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0026_research_runtime"]!);
+    for (const table of ["research_resolutions", "research_acceptances", "research_assignment_slots", "research_executions", "workflow_results", "research_runtime_events"]) expect(await exists(table)).toBe(false);
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0025_icv_metadata_audit"]!);
     expect(await bindings.DB.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name='icv_registry_metadata_audit'").first()).toBeNull();
     for (const [migration, tables] of [
@@ -40,6 +51,29 @@ describe("guarded D1 rollbacks", () => {
     }
     await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS);
     for (const table of ["icv_registry", "icv_lifecycle_events", "icv_assignments", "security_escalations", "workflow_history_archive", "security_audit", "workflow_history"]) expect(await exists(table)).toBe(true);
+  });
+
+  it("refuses to discard research runtime events", async () => {
+    const now = new Date().toISOString();
+    await bindings.DB.prepare(`INSERT INTO workflows(workflow_id,name,module_name,status,progress,correlation_id,created_by,created_at,updated_at,updated_by,revision,payload)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).bind("runtime-rollback", "Test research", "max-sport", "draft", 0, "corr", "governor", now, now, "governor", 1, '{"type":"research"}').run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0026_research_runtime"]!)).rejects.toThrow(/CHECK/);
+    expect(await exists("research_runtime_events")).toBe(true);
+    expect((await bindings.DB.prepare("SELECT COUNT(*) AS count FROM research_runtime_events WHERE workflow_id=?").bind("runtime-rollback").first<{ count: number }>())?.count).toBe(1);
+  });
+  it("refuses to discard workflow idempotency records", async () => {
+    const now = new Date().toISOString();
+    await bindings.DB.prepare(`INSERT INTO workflows(workflow_id,name,module_name,status,progress,correlation_id,created_by,created_at,updated_at,updated_by,revision,payload,request_id,request_hash)
+      VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?)`).bind("keyed-report", "Report", "max-sport", "draft", 0, "corr", "governor", now, now, "governor", "{}", "synthetic-key", "hash").run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0026_research_runtime"]!)).rejects.toThrow(/CHECK/);
+    expect(await bindings.DB.prepare("SELECT request_id FROM workflows WHERE workflow_id='keyed-report'").first()).toEqual({ request_id: "synthetic-key" });
+  });
+  it("refuses to discard active staff sessions", async () => {
+    const now = Date.now();
+    await bindings.DB.prepare("INSERT INTO staff_sessions(id,user_id,role,created_at,expires_at) VALUES(?,?,?,?,?)")
+      .bind("synthetic-session", "governor", "Governor", now, now + 60000).run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0028_staff_sessions"]!)).rejects.toThrow(/CHECK/);
+    expect(await bindings.DB.prepare("SELECT id FROM staff_sessions WHERE id='synthetic-session'").first()).not.toBeNull();
   });
 
 });

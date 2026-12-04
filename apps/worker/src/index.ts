@@ -7,6 +7,8 @@ import { D1EscalationRepository } from "../../../services/security/d1-escalation
 import { runEscalationWorker } from "../../../services/security/escalation-worker.js";
 import kernel from "./kernel.js";
 import { routeApi } from "./routes/api.js";
+import { recoverResearchExecutions } from "./research-execution.js";
+import { staffAuthApi } from "./routes/staff-auth.js";
 import { isGatewayPath } from "../../../services/api-gateway/src/index.js";
 import { gatewayApi } from "./gateway.js";
 import { telemetryStatsApi } from "./routes/telemetry.js";
@@ -21,15 +23,22 @@ export { InstantSpaceDurableObject } from "./InstantSpaceDurableObject.js";
 
 async function withAuthorizationCode(request: Request, response: Response): Promise<Response> {
   const path = new URL(request.url).pathname;
-  if (![401, 403].includes(response.status) || !/^\/api\/(?:workflows|security|registry)(?:\/|$)/.test(path)) return response;
-  const body = await response.clone().json().catch(() => ({})) as { error?: unknown };
+  if (![401, 403].includes(response.status) || !/^\/api(?:\/|$)/.test(path)) return response;
+  const body = await response.clone().json().catch(() => ({})) as { error?: unknown; code?: unknown; correlationId?: unknown };
   const message = typeof body.error === "string" ? body.error : "Access denied";
-  const code = response.status === 401 ? "AUTH_001" : /^\/api\/workflows\/requeue\//.test(path) ? "AUTHZ_003" : "AUTHZ_002";
-  return Response.json({ ...body, code, message, correlationId: crypto.randomUUID() }, { status: response.status, headers: response.headers });
+  const runtimePath = /^\/api\/(?:assignments|results|runtime\/(?:assignments|workflows))(?:\/|$)/.test(path) || /^\/api\/workflows\/[^/]+\/(?:resolve|complete)$/.test(path);
+  const code = response.status === 401 && typeof body.code === "string" && /^AUTH_00[1-4]$/.test(body.code) ? body.code : response.status === 401 ? "AUTH_001" : runtimePath ? "AUTHZ_001" : /^\/api\/workflows\/requeue\//.test(path) ? "AUTHZ_003" : "AUTHZ_002";
+  return Response.json({ ...body, code, message, correlationId: typeof body.correlationId === "string" ? body.correlationId : crypto.randomUUID() }, { status: response.status, headers: response.headers });
 }
 
 export default {
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(env.DB.batch([
+      env.DB.prepare("DELETE FROM staff_login_attempts WHERE created_at<?").bind(Date.now() - 86400000),
+      env.DB.prepare("UPDATE staff_refresh_rotations SET encrypted_response='' WHERE encrypted_response!='' AND token_hash IN (SELECT token_hash FROM staff_refresh_tokens WHERE expires_at<=?)").bind(Date.now()),
+    ]).catch(() => console.error("Staff session cleanup failed")));
+    if ((env.ENV?.toLowerCase() !== "production" && env.ENVIRONMENT?.toLowerCase() !== "production") || env.RESEARCH_RUNTIME_ENABLED === "true")
+      ctx.waitUntil(recoverResearchExecutions(env.DB).catch(() => console.error("Research runtime recovery failed")));
     ctx.waitUntil(captureIntelligence(env));
     ctx.waitUntil(reconcileCompensation(env));
     if (Object.keys(escalationPolicies).length > 0) ctx.waitUntil(runEscalationWorker(new D1EscalationRepository(env.DB), escalationPolicies)
@@ -58,11 +67,18 @@ export default {
     if (origin && allowed.includes(origin)) {
       headers.set("Access-Control-Allow-Origin", origin);
       headers.set("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS");
-      headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
+      headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, Idempotency-Key");
+      headers.set("Access-Control-Expose-Headers", "Idempotency-Replayed");
     }
     if (origin && !allowed.includes(origin))
       return Response.json({ error: "Origin not allowed" }, { status: 403, headers });
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+
+    const staffAuth = await staffAuthApi(request, env);
+    if (staffAuth) {
+      headers.forEach((value, key) => staffAuth.headers.set(key, value));
+      return staffAuth;
+    }
 
     if (path === "/api/space/ws") {
       if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers });
@@ -88,8 +104,9 @@ export default {
       const access = await protectPortal(request, env);
       if (access instanceof Response) {
         ctx.waitUntil(auditAccess(env, request, null, access.status));
-        ctx.waitUntil(auditSecurityDenial(env, request, access.status).catch(() => console.error("Security audit write failed")));
         const denial = await withAuthorizationCode(request, access);
+        const denialBody = await denial.clone().json().catch(() => ({})) as { correlationId?: string; code?: string };
+        ctx.waitUntil(auditSecurityDenial(env, request, access.status, denialBody.correlationId, denialBody.code).catch(() => console.error("Security audit write failed")));
         headers.forEach((value, key) => denial.headers.set(key, value));
         return denial;
       }
@@ -147,9 +164,9 @@ export default {
         ? await compatibilityApi(request, env) : null);
       const upstream = path === "/api/session" ? Response.json(access)
         : compat ?? (path.startsWith("/api/bemax")
-          ? (await bemaxApi(request, env)) ?? (await routeApi(request, env))
+          ? (await bemaxApi(request, env)) ?? (await routeApi(request, env, ctx))
           : !path.startsWith("/api/") || path.startsWith("/api/kernel/")
-            ? await kernel.fetch(request, env, ctx) : await routeApi(request, env));
+            ? await kernel.fetch(request, env, ctx) : await routeApi(request, env, ctx));
       if (request.method !== "GET") ctx.waitUntil(auditAccess(env, request, access, upstream.status));
       if (upstream.status === 401 || upstream.status === 403) ctx.waitUntil(auditSecurityDenial(env, request, upstream.status).catch(() => console.error("Security audit write failed")));
       const enriched = await withAuthorizationCode(request, upstream);

@@ -1,5 +1,5 @@
 import type { Env } from "../types.js";
-import { staffIdentity } from "../access.js";
+import { sha256, staffIdentity } from "../access.js";
 import { getSecuritySummary } from "../security-audit.js";
 import { readObject } from "../customer-auth.js";
 import { WorkflowEngine } from "../../../../runtime/workflow-engine/workflow-engine.js";
@@ -66,14 +66,34 @@ export async function workflowsApi(request: Request, env: Env): Promise<Response
       if (typeof body.name !== "string" || !body.name.trim() || body.name.length > 160 || body.module !== "max-sport" ||
           (body.type === "research" && body.workflow !== undefined) || (!research && body.workflow !== report.id))
         return json({ error: "A name, supported module and workflow are required" }, 400);
+      const requestId = request.headers.get("Idempotency-Key");
+      if ((path === "/api/workflows" && requestId === null) || (requestId !== null && !/^[\x21-\x7e]{8,255}$/.test(requestId)))
+        return json({ error: "Invalid idempotency key" }, 400);
+      const requestHash = requestId ? await sha256(JSON.stringify(body)) : undefined;
+      const replay = async (): Promise<Response | null> => {
+        if (!requestId) return null;
+        const existing = await env.DB.prepare("SELECT workflow_id,request_hash FROM workflows WHERE created_by=? AND request_id=?")
+          .bind(identity.id, requestId).first<{ workflow_id: string; request_hash: string }>();
+        if (!existing) return null;
+        if (existing.request_hash !== requestHash) return json({ error: "Idempotency key was used for a different request" }, 409);
+        const result = await engine.get(existing.workflow_id);
+        return result ? Response.json({ ...result, replayed: true, idempotencyKey: requestId }, { status: 200, headers: { "Cache-Control": "no-store", "Idempotency-Replayed": "true" } }) : null;
+      };
+      const previous = await replay();
+      if (previous) return previous;
       const now = new Date().toISOString();
       const workflow: Workflow = { workflowId: crypto.randomUUID(), name: body.name.trim(), module: "max-sport", status: "draft", progress: 0,
         ...(research ? { type: "research" as const } : {}),
         assignedIcvs: research ? [] : [...report.sequence], steps: research ? [] : report.sequence.map((id) => ({ id, name: id, assignedIcv: id, status: "pending" })),
         createdAt: now, createdBy: identity.id, correlationId: crypto.randomUUID() };
-      if (research) return json(await store.createQueuedResearch(workflow), 201);
-      await engine.register(workflow);
-      return json(workflow, 201);
+      if (research) {
+        try { const created = await store.createQueuedResearch(workflow, requestId ?? undefined, requestHash);
+          return json(requestId ? { ...created, replayed: false, idempotencyKey: requestId } : created, 201); }
+        catch (cause) { const concurrent = await replay(); if (concurrent) return concurrent; throw cause; }
+      }
+      try { await new WorkflowEngine(new D1WorkflowStore(env.DB, identity.id, undefined, requestId ?? undefined, requestHash)).register(workflow); }
+      catch (cause) { const concurrent = await replay(); if (concurrent) return concurrent; throw cause; }
+      return json(requestId ? { ...workflow, replayed: false, idempotencyKey: requestId } : workflow, 201);
     }
     const history = path.match(/^\/api\/workflows\/history\/([^/]+)$/);
     if (history && request.method === "GET") {

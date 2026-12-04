@@ -51,6 +51,10 @@ Workflow:
       type: string
     correlationId:
       type: string
+    replayed:
+      type: boolean
+    idempotencyKey:
+      type: string
 WorkflowHistoryPage:
   type: object
   required:

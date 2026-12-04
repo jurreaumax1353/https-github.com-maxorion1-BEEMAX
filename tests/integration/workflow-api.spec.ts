@@ -6,10 +6,11 @@ import type { Env } from "../../apps/worker/src/types";
 
 const bindings = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[] };
 beforeAll(async () => { await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS); });
-async function call(path: string, method = "GET", body?: unknown, token = "synthetic-test-token") {
+async function call(path: string, method = "GET", body?: unknown, token = "synthetic-test-token", requestId?: string) {
   const ctx = createExecutionContext();
+  const key = requestId ?? (method === "POST" && path === "/api/workflows" ? crypto.randomUUID() : undefined);
   const response = await worker.fetch(new Request(`https://portal.test${path}`, {
-    method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), "Content-Type": "application/json" },
+    method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), "Content-Type": "application/json", ...(key ? { "Idempotency-Key": key } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }), bindings, ctx);
   await waitOnExecutionContext(ctx);
@@ -18,6 +19,21 @@ async function call(path: string, method = "GET", body?: unknown, token = "synth
 const research = { name: "Research sportsbook regulations in New York", type: "research", module: "max-sport" };
 
 describe("supervised research workflow creation", () => {
+  it("replays concurrent requests without creating another workflow and rejects key reuse for a different request", async () => {
+    const [first, second] = await Promise.all([
+      call("/api/workflows", "POST", research, "synthetic-test-token", "synthetic-request-1"),
+      call("/api/workflows", "POST", research, "synthetic-test-token", "synthetic-request-1"),
+    ]);
+    expect([first.status, second.status].sort()).toEqual([200, 201]);
+    const a = await first.json() as { workflowId: string };
+    const b = await second.json() as { workflowId: string };
+    expect(a.workflowId).toBe(b.workflowId);
+    expect([first.headers.get("Idempotency-Replayed"), second.headers.get("Idempotency-Replayed")]).toContain("true");
+    const conflict = await call("/api/workflows", "POST", { ...research, name: "A different research question" }, "synthetic-test-token", "synthetic-request-1");
+    expect(conflict.status).toBe(409);
+    const rows = await bindings.DB.prepare("SELECT workflow_id FROM workflows WHERE request_id=?").bind("synthetic-request-1").all();
+    expect(rows.results).toHaveLength(1);
+  });
   it("records a queued research request and both history events without claiming an assignment", async () => {
     const response = await call("/api/workflows", "POST", research);
     expect(response.status).toBe(201);

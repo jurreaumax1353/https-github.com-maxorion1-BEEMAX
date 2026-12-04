@@ -1,7 +1,7 @@
 {
   "version": "1.0",
   "status": "implemented-in-working-tree",
-  "authentication": "Configured Governor staff credential; published bootstrap tokens are rejected remotely for these endpoints.",
+  "authentication": "Governor staff session JWT or configured legacy opaque staff credential. Production research execution requires a JWT session and explicit enablement.",
   "endpoints": {
     "create": "POST /api/workflows/create",
     "list": "GET /api/workflows?limit=25&cursor=...",
@@ -12,7 +12,16 @@
     "archive": "POST /api/workflows/archive/:workflowId",
     "requeue": "POST /api/workflows/requeue/:workflowId (JSON body: reason, 1\u2013500 characters)",
     "securitySummary": "GET /api/workflows/security",
-    "workflowDetail": "GET /api/workflows/:workflowId"
+    "workflowDetail": "GET /api/workflows/:workflowId",
+    "createIdempotent": "POST /api/workflows (Idempotency-Key required)",
+    "resolveResearch": "POST /api/runtime/workflows/:workflowId/resolve",
+    "completeResearch": "POST /api/runtime/workflows/:workflowId/complete",
+    "researchRuntime": "GET /api/runtime/workflows/:workflowId",
+    "assign": "POST /api/assignments",
+    "acceptAssignment": "POST /api/assignments/:assignmentId/accept",
+    "executeAssignment": "POST /api/runtime/assignments/:assignmentId/execute",
+    "submitResult": "POST /api/runtime/assignments/:assignmentId/result",
+    "result": "GET /api/results/:workflowId"
   },
   "pagination": {
     "defaultSize": 25,
@@ -31,11 +40,12 @@
     "scope": "workflow list and history (separate signed cursors)"
   },
   "notes": [
-    "The existing report-generation workflow is created as a draft. An explicitly requested research workflow is created and queued atomically, with no assigned ICV or execution.",
-    "State changes and audit events are written atomically to D1; requeue preserves failed attempts.",
-    "No endpoint starts or completes ICV execution; workflow state is not proof of execution.",
+    "Report workflows are created as drafts. A research workflow is queued atomically; POST /api/workflows requires an Idempotency-Key.",
+    "The research runtime executes a labelled demonstration with no research findings. Production execution is disabled by default.",
+    "Demonstration completion records a review transition automatically; manually submitted results require a Governor review note.",
+    "The client coordinates resolution and assignment; retrying these steps is not durable if the client closes.",
+    "State transitions and audit events are persisted in D1. Requeue preserves failed attempts.",
     "Page-based history works without a signing key; cursor-based pagination fails closed when a cursor is required and the key is missing.",
-    "Authentication, session revocation and role migration require further work before production use.",
     "The workflow list returns {items, nextCursor, hasMore}; clients expecting an array must update."
   ]
 }

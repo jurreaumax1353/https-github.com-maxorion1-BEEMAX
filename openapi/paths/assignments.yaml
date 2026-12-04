@@ -54,9 +54,17 @@ path_assignments:
     - workflow.read
   post:
     summary: Create an assignment
+    parameters:
+    - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
     security:
     - bearerAuth: []
     responses:
+      '200':
+        description: Idempotent replay
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/Assignment
       '201':
         description: Success
         content:
@@ -96,6 +104,12 @@ path_assignments:
           application/json:
             schema:
               $ref: ../openapi.yaml#/components/schemas/ErrorResponse
+      '503':
+        description: Runtime unavailable
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
     requestBody:
       required: true
       content:
@@ -104,16 +118,21 @@ path_assignments:
             $ref: ../openapi.yaml#/components/schemas/AssignmentRequest
           example:
             workflowId: wf-123
-            icvId: sports-analytics-icv
+            icvId: research-icv
             reason: sportsbook market analysis
           examples:
             synthetic:
               $ref: ../openapi.yaml#/components/examples/AssignmentRequestExample
-    x-implementation-status: planned
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-contract-test:
+      path: /assignments
+      status: 400
+      body: {}
     tags:
     - Assignments
     operationId: postAssignments
-    description: Create an assignment.
+    description: Create one research assignment for a resolved queued workflow. Reuse the same key to replay the request.
     x-required-permissions:
     - workflow.execute
 path_assignments_assignmentId:
@@ -164,7 +183,17 @@ path_assignments_assignmentId:
           application/json:
             schema:
               $ref: ../openapi.yaml#/components/schemas/ErrorResponse
-    x-implementation-status: planned
+      '503':
+        description: Runtime unavailable
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-contract-test:
+      path: /assignments/synthetic
+      status: 404
     tags:
     - Assignments
     operationId: getAssignmentsAssignmentId
@@ -180,6 +209,8 @@ path_assignments_assignmentId_accept:
       type: string
   post:
     summary: Accept an assignment
+    parameters:
+    - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
     security:
     - bearerAuth: []
     responses:
@@ -219,7 +250,18 @@ path_assignments_assignmentId_accept:
           application/json:
             schema:
               $ref: ../openapi.yaml#/components/schemas/ErrorResponse
-    x-implementation-status: planned
+      '503':
+        description: Runtime unavailable
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-contract-test:
+      path: /assignments/synthetic/accept
+      status: 400
+      body: {}
     tags:
     - Assignments
     operationId: postAssignmentsAssignmentIdAccept

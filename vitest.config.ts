@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 export default defineConfig({
   plugins: [
@@ -20,7 +20,8 @@ export default defineConfig({
             new URL("./max-core/storage/schema.sql", import.meta.url),
             "utf8",
           ),
-          TEST_ROLLBACKS: Object.fromEntries(["0021_workflow_history", "0022_security_audit", "0023_security_escalation_archive", "0024_icv_registry_foundation", "0025_icv_metadata_audit"].map((name) => [name, readFileSync(new URL(`./apps/worker/d1/rollbacks/${name}.down.sql`, import.meta.url), "utf8")])),
+          TEST_RUNTIME_SEED: readFileSync(new URL("./apps/worker/d1/runtime-icv-seed.sql", import.meta.url), "utf8"),
+          TEST_ROLLBACKS: Object.fromEntries(["0021_workflow_history", "0022_security_audit", "0023_security_escalation_archive", "0024_icv_registry_foundation", "0025_icv_metadata_audit", "0026_research_runtime", "0027_demonstration_completion", "0028_staff_sessions", "0029_capability_registry", "0030_runtime_observability", "0031_research_orchestration"].map((name) => [name, readFileSync(new URL(`./apps/worker/d1/rollbacks/${name}.down.sql`, import.meta.url), "utf8")])),
           TEST_MIGRATIONS: await readD1Migrations(
             "./apps/worker/d1/migrations",
           ),
@@ -29,6 +30,7 @@ export default defineConfig({
     }),
   ],
   test: {
+    exclude: [...configDefaults.exclude, "tests/playwright/**"],
     include: [
       "apps/worker/test/**/*.test.ts",
       "tests/**/*.spec.ts",

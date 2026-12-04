@@ -5,6 +5,7 @@ import { declaredRegistries, routeEcosystemRequest } from "./ecosystem-routing.j
 import { workflowsApi } from "./workflows.js";
 import { icvRegistryApi } from "./icv-registry.js";
 import { securityApi } from "./security.js";
+import { researchRuntimeApi } from "./research-runtime.js";
 import type { Env } from "../types";
 
 import {
@@ -16,12 +17,14 @@ import {
 const stages = [...lifecycle, "Validation", "Live", "Archived"];
 const json = (value: unknown, status = 200) => Response.json(value, { status });
 
-export async function routeApi(request: Request, env: Env): Promise<Response> {
+export async function routeApi(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const path = new URL(request.url).pathname;
   const security = await securityApi(request, env);
   if (security) return security;
   const registry = await icvRegistryApi(request, env);
   if (registry) return registry;
+  const runtime = await researchRuntimeApi(request, env, ctx);
+  if (runtime) return runtime;
   const workflows = await workflowsApi(request, env);
   if (workflows) return workflows;
   if (path === "/api/registries") {

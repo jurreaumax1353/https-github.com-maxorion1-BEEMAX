@@ -61,6 +61,8 @@ path_workflows:
     tags:
     - Workflows
     summary: Create a workflow
+    parameters:
+    - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
     x-implementation-status: implemented
     x-required-role: Governor
     x-contract-test:
@@ -68,6 +70,18 @@ path_workflows:
       status: 400
       body: {}
     responses:
+      '200':
+        description: Idempotent replay
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/Workflow
+      '409':
+        description: Idempotency key reused with different request data
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
       '400':
         description: Success
         content:
@@ -101,7 +115,7 @@ path_workflows:
             module: max-sport
             workflow: report-generation
     operationId: postWorkflows
-    description: Report workflows are created as drafts; explicit research workflows are queued atomically with no ICV assigned.
+    description: Report workflows are created as drafts; explicit research workflows are queued atomically. Idempotency-Key is required on this endpoint.
     security:
     - bearerAuth: []
 path_workflows_create:

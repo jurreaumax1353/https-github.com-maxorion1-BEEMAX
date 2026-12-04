@@ -1,0 +1,14 @@
+CREATE TABLE IF NOT EXISTS _rollback_guard (ok INTEGER NOT NULL CHECK(ok=1));
+DELETE FROM _rollback_guard;
+INSERT INTO _rollback_guard SELECT CASE WHEN (SELECT COUNT(*) FROM research_orchestration_jobs)=0 THEN 1 ELSE 0 END;
+DROP TABLE _rollback_guard;
+DROP TRIGGER research_orchestration_execution_failed;
+DROP TRIGGER research_orchestration_retry;
+DROP TRIGGER research_orchestration_failed;
+DROP TRIGGER research_orchestration_result;
+DROP TRIGGER research_orchestration_requested;
+DROP TRIGGER research_orchestration_guard;
+DROP TABLE research_orchestration_jobs;
+DROP TRIGGER runtime_event_metadata_create;
+CREATE TRIGGER runtime_event_metadata_create AFTER INSERT ON research_runtime_events BEGIN INSERT INTO runtime_event_metadata(event_id,severity,message) VALUES(NEW.id,CASE WHEN NEW.event_type IN ('execution_failed','workflow_failed') THEN 'error' WHEN NEW.event_type IN ('resolution_failed','assignment_rejected','retry_scheduled') THEN 'warning' ELSE 'info' END,replace(NEW.event_type,'_',' ')); END;
+DELETE FROM d1_migrations WHERE name='0031_research_orchestration.sql';

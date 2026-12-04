@@ -19,6 +19,8 @@ export interface Env {
   DOWNLOADS_SECRET?: string;
   MARKETPLACE_ORIGIN?: string;
   STAFF_CREDENTIALS?: string;
+  STAFF_JWT_SECRET?: string;
+  RESEARCH_RUNTIME_ENABLED?: string;
   AUTOMATION_CREDENTIALS?: string;
   DEPARTMENT_CAPACITY?: string;
   ICVS_EXECUTION_SLOTS?: string;

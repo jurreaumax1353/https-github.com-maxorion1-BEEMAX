@@ -4,7 +4,8 @@ import type { WorkflowHistoryRecord } from "./workflow-history.types.js";
 
 /** D1 triggers record every committed state transition in the same transaction. */
 export class D1WorkflowStore implements WorkflowStore {
-  constructor(private readonly db: D1Database, private readonly actor: string, private readonly reason?: string) {}
+  constructor(private readonly db: D1Database, private readonly actor: string, private readonly reason?: string,
+    private readonly requestId?: string, private readonly requestHash?: string) {}
   async get(id: string): Promise<StoredWorkflow | undefined> {
     const row = await this.db.prepare("SELECT workflow_id,status,revision,payload FROM workflows WHERE workflow_id=?").bind(id).first<StateRow>();
     return row ? mapState(row) : undefined;
@@ -12,13 +13,13 @@ export class D1WorkflowStore implements WorkflowStore {
   async create(workflow: Workflow): Promise<boolean> {
     if (workflow.createdBy !== this.actor) throw new Error("Workflow creator must match the authenticated actor");
     const now = new Date().toISOString();
-    const result = await this.db.prepare(`INSERT INTO workflows(workflow_id,name,module_name,status,progress,correlation_id,created_by,created_at,updated_at,updated_by,revision,payload)
-      VALUES (?,?,?,?,?,?,?,?,?,?,1,?) ON CONFLICT(workflow_id) DO NOTHING RETURNING workflow_id`).bind(workflow.workflowId, workflow.name, workflow.module, workflow.status,
-      workflow.progress, workflow.correlationId, this.actor, workflow.createdAt, now, this.actor, JSON.stringify(workflow)).first<{ workflow_id: string }>();
+    const result = await this.db.prepare(`INSERT INTO workflows(workflow_id,name,module_name,status,progress,correlation_id,created_by,created_at,updated_at,updated_by,revision,payload,request_id,request_hash)
+      VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?,?) ON CONFLICT(workflow_id) DO NOTHING RETURNING workflow_id`).bind(workflow.workflowId, workflow.name, workflow.module, workflow.status,
+      workflow.progress, workflow.correlationId, this.actor, workflow.createdAt, now, this.actor, JSON.stringify(workflow), this.requestId ?? null, this.requestHash ?? null).first<{ workflow_id: string }>();
     return result !== null;
   }
   /** Create the research draft and queue it in one D1 transaction, recording both transitions. */
-  async createQueuedResearch(workflow: Workflow): Promise<Workflow> {
+  async createQueuedResearch(workflow: Workflow, requestId?: string, requestHash?: string): Promise<Workflow> {
     if (workflow.createdBy !== this.actor || workflow.type !== "research" || workflow.status !== "draft" ||
         !/^[A-Za-z0-9_-]{1,120}$/.test(workflow.workflowId) || !workflow.name.trim() || workflow.name.length > 160 ||
         workflow.module !== "max-sport" || !workflow.correlationId.trim() || !Number.isFinite(Date.parse(workflow.createdAt)) ||
@@ -28,9 +29,9 @@ export class D1WorkflowStore implements WorkflowStore {
     const now = new Date().toISOString();
     const queued: Workflow = { ...workflow, status: "queued" };
     const results = await this.db.batch([
-      this.db.prepare(`INSERT INTO workflows(workflow_id,name,module_name,status,progress,correlation_id,created_by,created_at,updated_at,updated_by,revision,payload)
-        VALUES(?,?,?,?,?,?,?,?,?,?,1,?) RETURNING workflow_id`).bind(workflow.workflowId, workflow.name, workflow.module, workflow.status, workflow.progress,
-        workflow.correlationId, this.actor, workflow.createdAt, now, this.actor, JSON.stringify(workflow)),
+      this.db.prepare(`INSERT INTO workflows(workflow_id,name,module_name,status,progress,correlation_id,created_by,created_at,updated_at,updated_by,revision,payload,request_id,request_hash)
+        VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?) RETURNING workflow_id`).bind(workflow.workflowId, workflow.name, workflow.module, workflow.status, workflow.progress,
+        workflow.correlationId, this.actor, workflow.createdAt, now, this.actor, JSON.stringify(workflow), requestId ?? null, requestHash ?? null),
       this.db.prepare(`UPDATE workflows SET status=?,updated_at=?,updated_by=?,revision=revision+1,payload=?
         WHERE workflow_id=? AND revision=1 AND status='draft' RETURNING workflow_id`).bind("queued", now, this.actor, JSON.stringify(queued), workflow.workflowId),
     ]);

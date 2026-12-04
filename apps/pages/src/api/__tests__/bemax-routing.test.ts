@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseIntent } from "../../bemax/routing/intent-parser";
 import { PortalRegistry } from "../../bemax/routing/registry";
-import { researchWorkflowCommand } from "../../bemax/routing/research-command";
+import { researchExecutionCommand, researchWorkflowCommand } from "../../bemax/routing/research-command";
 
 describe("BEEMAX intent routing", () => {
   it.each(["Forecast Revenue", "Future Marketplace Growth", "Run Projection", "Simulate scenario"])('%s becomes a MAX-SIM intent', (query) => {
@@ -47,6 +47,13 @@ it("recognises only explicit research workflow creation requests", () => {
   expect(researchWorkflowCommand("Do not create a workflow: Research regulations")).toBeNull();
   expect(researchWorkflowCommand("Create a workflow: Publish a product")).toBeNull();
   expect(researchWorkflowCommand("Research sportsbook regulations in New York")).toBeNull();
+});
+
+it("recognises direct research requests without treating negation as an action", () => {
+  expect(researchExecutionCommand('BEEMAX: "Research sportsbook regulations in New York."')).toBe("Research sportsbook regulations in New York.");
+  expect(researchExecutionCommand("Research sportsbook regulations in New York")).toBe("Research sportsbook regulations in New York");
+  expect(researchExecutionCommand("Do not research sportsbook regulations")).toBeNull();
+  expect(researchExecutionCommand("What is research?")).toBeNull();
 });
 
 it.each([

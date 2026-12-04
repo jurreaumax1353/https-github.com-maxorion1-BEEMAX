@@ -3,23 +3,52 @@ path_auth_login:
   post:
     tags:
     - Authentication
-    summary: Login session
-    x-implementation-status: planned
+    summary: Start a staff session
+    operationId: postAuthLogin
+    x-implementation-status: implemented
     responses:
       '200':
-        description: Planned success
+        description: Success
         content:
           application/json:
             schema:
               $ref: ../openapi.yaml#/components/schemas/LoginResponse
-            example:
-              accessToken: example-access
-              refreshToken: example-refresh
-              expiresIn: 900
-              role: governor
-              permissions:
-              - '*'
-    security: []
+      '400':
+        description: Invalid request
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '401':
+        description: Missing, invalid, expired, revoked, or reused token
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '404':
+        description: Session not found
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '409':
+        description: Idempotency key conflict
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '429':
+        description: Sign-in rate limit
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '503':
+        description: Session service unavailable
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
     requestBody:
       required: true
       content:
@@ -27,24 +56,58 @@ path_auth_login:
           schema:
             $ref: ../openapi.yaml#/components/schemas/LoginRequest
           example:
-            email: governor@example.invalid
-            password: example-only
-    operationId: postAuthLogin
-    description: Login session.
+            credential: synthetic-access-credential
+    security: []
 path_auth_refresh:
   post:
     tags:
     - Authentication
-    summary: Refresh session
-    x-implementation-status: planned
+    summary: Rotate a staff refresh token
+    operationId: postAuthRefresh
+    x-implementation-status: implemented
     responses:
       '200':
-        description: Planned success
+        description: Success
         content:
           application/json:
             schema:
               $ref: ../openapi.yaml#/components/schemas/LoginResponse
-    security: []
+      '400':
+        description: Invalid request
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '401':
+        description: Missing, invalid, expired, revoked, or reused token
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '404':
+        description: Session not found
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '409':
+        description: Idempotency key conflict
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '429':
+        description: Sign-in rate limit
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '503':
+        description: Session service unavailable
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
     requestBody:
       required: true
       content:
@@ -52,18 +115,69 @@ path_auth_refresh:
           schema:
             $ref: ../openapi.yaml#/components/schemas/RefreshRequest
           example:
-            refreshToken: synthetic-refresh-token
-    operationId: postAuthRefresh
-    description: Refresh session.
+            refreshToken: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    security: []
+    parameters:
+    - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
 path_auth_revoke:
   post:
     tags:
     - Authentication
-    summary: Revoke session
-    x-implementation-status: planned
+    summary: Revoke one or all staff sessions
+    operationId: postAuthRevoke
+    x-implementation-status: implemented
     responses:
       '200':
-        description: Planned revocation
+        description: Success
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - success
+              properties:
+                success:
+                  type: boolean
+                replayed:
+                  type: boolean
+                idempotencyKey:
+                  type: string
+      '400':
+        description: Invalid request
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '401':
+        description: Missing, invalid, expired, revoked, or reused token
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '404':
+        description: Session not found
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '409':
+        description: Idempotency key conflict
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '429':
+        description: Sign-in rate limit
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '503':
+        description: Session service unavailable
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
     requestBody:
       required: true
       content:
@@ -71,7 +185,7 @@ path_auth_revoke:
           schema:
             $ref: ../openapi.yaml#/components/schemas/RevokeRequest
           example:
-            sessionId: synthetic-session-id
-    operationId: postAuthRevoke
-    description: Revoke session.
+            sessionId: 00000000-0000-4000-8000-000000000000
     x-required-role: staff
+    parameters:
+    - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
