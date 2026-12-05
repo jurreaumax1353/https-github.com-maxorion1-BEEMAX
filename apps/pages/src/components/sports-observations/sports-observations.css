@@ -1,0 +1,12 @@
+.sports-observations { margin-bottom: 2rem; }
+.sports-observations__fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .9rem; padding: 0; margin: 1rem 0; border: 0; }
+.sports-observations__fields label { display: grid; align-content: start; gap: .4rem; font-size: .85rem; font-weight: 600; }
+.sports-observations__fields input, .sports-observations__fields select { width: 100%; min-width: 0; min-height: 42px; padding: .65rem .75rem; border: 1px solid #cbd4c9; border-radius: 10px; background: #fff; color: #1a2b20; }
+.sports-observations__fields input:focus-visible, .sports-observations__fields select:focus-visible { outline: 3px solid #98b675; outline-offset: 2px; }
+.sports-observations__source { grid-column: span 2; }
+.sports-observations__source small { font-weight: 400; line-height: 1.4; }
+.sports-observations button.primary { border-color: #34513b; border-radius: 999px; background: #294932; color: #fff; }
+.sports-observations__history { margin-top: 1.5rem; }
+.sports-observations__history p { font-size: .85rem; }
+@media (max-width: 800px) { .sports-observations__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 450px) { .sports-observations__fields { grid-template-columns: 1fr; } .sports-observations__source { grid-column: auto; } }

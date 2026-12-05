@@ -65,6 +65,7 @@ export function summarizeSportsFeedback(recorder: ProvenanceRecorder, gameIds: r
       };
     },
   });
-  for (const input of inputs) engine.advance(input);
+  for (const [index, input] of inputs.entries())
+    engine.advanceOnce({ id: `sports-feedback-${index}`, expectedTick: engine.tick, inputs: input });
   return { summary: engine.snapshot, simulation: engine.exportProvenance(), replay: engine.verifyReplay() };
 }

@@ -1,0 +1,17 @@
+.sports-form { margin: 0 0 2rem; }
+.sports-form__heading { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 1rem; }
+.sports-form__heading h2 { margin: .3rem 0; }
+.sports-form__heading p { margin: .5rem 0 1.2rem; }
+.sports-form__badge { padding: .5rem .75rem; border: 1px solid #ccd6c4; border-radius: 999px; color: #365037; font-size: .7rem; font-weight: 700; letter-spacing: .08em; }
+.sports-form label { display: grid; gap: .4rem; font-size: .85rem; font-weight: 600; }
+.sports-form__name { max-width: 28rem; }
+.sports-form__inputs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; margin: 1rem 0; }
+.sports-form input { width: 100%; min-width: 0; min-height: 42px; padding: .65rem .75rem; border: 1px solid #cbd4c9; border-radius: 10px; background: #fff; color: #1a2b20; }
+.sports-form input:focus-visible { outline: 3px solid #98b675; outline-offset: 2px; }
+.sports-form button.primary { border-color: #34513b; border-radius: 999px; background: #294932; color: #fff; }
+.sports-form button.primary:hover { background: #365c3f; }
+.sports-form__result { margin-top: 1rem; padding: 1rem; border: 1px solid #ccd6c4; border-radius: 12px; background: #f3f7ef; }
+.sports-form__result h3, .sports-form__result p { margin: .25rem 0; }
+.sports-form__note { margin: 1rem 0 0; font-size: .8rem; line-height: 1.5; }
+@media (max-width: 800px) { .sports-form__inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 400px) { .sports-form__inputs { grid-template-columns: 1fr; } }

@@ -1,10 +1,11 @@
-import { applyD1Migrations, createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
+import { applyD1Migrations, createExecutionContext, createScheduledController, env, waitOnExecutionContext } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import worker from "../../apps/worker/src/index";
 import { handleProjectICV } from "../../apps/worker/src/project-icv-gateway";
 import { providerHealth } from "../../apps/worker/src/providers";
 import type { Env } from "../../apps/worker/src/types";
+import { withEmbeddedProjectICV } from "../../apps/worker/src/embedded-project-icv";
 
 const bindings=env as unknown as Env & {TEST_MIGRATIONS:D1Migration[];TEST_ROLLBACKS:Record<string,string>};
 const runtime={...bindings,ENV:"test",ENVIRONMENT:"test",PROJECT_ICV_EXECUTOR_ENABLED:"true"};
@@ -34,6 +35,31 @@ function request(body:Record<string,unknown>,key=String(body.stepId)) {
 const successful=async()=>({providerId:"workers-ai",output:{text:"Synthetic analysis draft"}});
 
 describe("project ICV executor",()=>{
+  it("requires explicit activation and complete provider configuration before exposing the embedded executor",()=>{
+    const context=createExecutionContext(), existing={fetch:async()=>new Response()} as unknown as Fetcher;
+    const configured={...runtime,PROJECT_ICV_EMBEDDED_ENABLED:"true",CLOUDFLARE_ACCOUNT_ID:"a".repeat(32),CLOUDFLARE_API_TOKEN:"synthetic-token",
+      BEEMAX_REASONING_MODEL:"@cf/meta/llama-3.1-8b-instruct-fp8-fast",BEEMAX_MAX_BILLED_USD:"0.00",BEEMAX_DAILY_FREE_NEURON_LIMIT:"9000"};
+    expect(withEmbeddedProjectICV({...configured,PROJECT_ICV_EMBEDDED_ENABLED:undefined},context).PROJECT_ICV_EXECUTOR).toBeUndefined();
+    expect(withEmbeddedProjectICV({...configured,PROJECT_ICV_EXECUTOR_ENABLED:undefined},context).PROJECT_ICV_EXECUTOR).toBeUndefined();
+    expect(withEmbeddedProjectICV({...configured,CLOUDFLARE_API_TOKEN:undefined},context).PROJECT_ICV_EXECUTOR).toBeUndefined();
+    expect(withEmbeddedProjectICV({...configured,BEEMAX_MAX_BILLED_USD:"1"},context).PROJECT_ICV_EXECUTOR).toBeUndefined();
+    expect(withEmbeddedProjectICV({...configured,PROJECT_ICV_EXECUTOR:existing},context).PROJECT_ICV_EXECUTOR).toBe(existing);
+    expect(withEmbeddedProjectICV(configured,context).PROJECT_ICV_EXECUTOR).toBeDefined();
+  });
+  it("recovers a pending project through the embedded executor on the scheduled handler",async()=>{
+    const project=await create(), model="@cf/meta/llama-3.1-8b-instruct-fp8-fast";
+    await bindings.DB.prepare("UPDATE orchestration_projects SET status='running',updated_at=? WHERE id=?").bind(new Date().toISOString(),project.id).run();
+    const external=vi.fn(async()=>Response.json({model,choices:[{message:{content:"Synthetic recovered draft"}}],usage:{prompt_tokens:100,completion_tokens:20}}));
+    vi.stubGlobal("fetch",external);
+    try {
+      const context=createExecutionContext();
+      await worker.scheduled(createScheduledController({cron:"* * * * *"}),{...runtime,PROJECT_ICV_EMBEDDED_ENABLED:"true",CLOUDFLARE_ACCOUNT_ID:"a".repeat(32),
+        CLOUDFLARE_API_TOKEN:"synthetic-token",BEEMAX_REASONING_MODEL:model,BEEMAX_DAILY_FREE_NEURON_LIMIT:"9000",BEEMAX_MAX_BILLED_USD:"0.00"},context);
+      await waitOnExecutionContext(context);
+      expect(await bindings.DB.prepare("SELECT status FROM orchestration_steps WHERE id=?").bind(project.steps[0]!.id).first()).toEqual({status:"review"});
+      expect(external).toHaveBeenCalledOnce();
+    } finally {vi.unstubAllGlobals();}
+  });
   it("connects an actual executor service contract to project orchestration",async()=>{
     const project=await create();let calls=0;
     const binding={fetch:async(url:string,init:RequestInit)=>{

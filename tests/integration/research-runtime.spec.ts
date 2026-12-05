@@ -72,6 +72,17 @@ describe("supervised research demonstration", () => {
     expect(await bindings.DB.prepare("SELECT status FROM icv_assignments WHERE id=?").bind(assignmentId).first()).toEqual({ status: "accepted" });
     expect(await bindings.DB.prepare("SELECT id FROM research_executions WHERE assignment_id=?").bind(assignmentId).first()).toBeNull();
   });
+  it("reports configuration blockers for a new start without claiming work", async () => {
+    const workflowId = await workflow();
+    const path = `/api/runtime/workflows/${workflowId}`;
+    const read = async (overrides: Partial<Env>) => (await call(path, "GET", undefined, "synthetic-test-token", crypto.randomUUID(), overrides)).json();
+    expect(await read({})).toMatchObject({ nextExecutionMode: "demonstration", startBlocker: null });
+    expect(await read({ RESEARCH_EXECUTION_MODE: "invalid" })).toMatchObject({ nextExecutionMode: null, startBlocker: "invalid_mode" });
+    expect(await read({ RESEARCH_EXECUTION_MODE: "research", RESEARCH_SOURCE: undefined })).toMatchObject({ nextExecutionMode: "research", startBlocker: "source_unconfigured" });
+    const unavailableSource = { fetch: async () => new Response(null, { status: 503 }) } as unknown as Fetcher;
+    expect(await read({ RESEARCH_EXECUTION_MODE: "research", RESEARCH_SOURCE: unavailableSource })).toMatchObject({ nextExecutionMode: "research", startBlocker: null });
+    expect(await bindings.DB.prepare("SELECT id FROM research_orchestration_jobs WHERE workflow_id=?").bind(workflowId).first()).toBeNull();
+  });
   it("stores cited source excerpts and leaves real research for Governor review", async () => {
     const { workflowId, assignmentId } = await prepared();
     await call(`/api/assignments/${assignmentId}/accept`, "POST");
@@ -86,6 +97,7 @@ describe("supervised research demonstration", () => {
     expect(started.status).toBe(200);
     expect(await started.json()).toMatchObject({ executionMode: "research" });
     expect(await (await call(`/api/runtime/workflows/${workflowId}`)).json()).toMatchObject({ executionMode: "research" });
+    expect(await (await call(`/api/runtime/workflows/${workflowId}`)).json()).toMatchObject({ executionMode: "research", nextExecutionMode: "demonstration" });
     const result = await (await call(`/api/results/${workflowId}`)).json();
     expect(result).toMatchObject({ origin: "research", payload: { findings: [{ text: "Synthetic source text for testing.", citation: "source-1" }],
       citations: [{ id: "source-1", url: "https://regulator.gov/rules", tier: 1 }],

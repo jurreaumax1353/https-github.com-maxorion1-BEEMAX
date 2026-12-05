@@ -10,6 +10,8 @@ import { routeApi } from "./routes/api.js";
 import { recoverProjects } from "./project-orchestration.js";
 import { recoverResearchExecutions } from "./research-execution.js";
 import { recoverResearchStartups } from "./research-startup.js";
+import { withEmbeddedResearchSource } from "./embedded-research-source.js";
+import { withEmbeddedProjectICV } from "./embedded-project-icv.js";
 import { staffAuthApi } from "./routes/staff-auth.js";
 import { isGatewayPath } from "../../../services/api-gateway/src/index.js";
 import { gatewayApi } from "./gateway.js";
@@ -23,6 +25,8 @@ export { ProductFactoryActor } from "./factory.js";
 export { MicrokernelProcessActor } from "./kernel.js";
 export { InstantSpaceDurableObject } from "./InstantSpaceDurableObject.js";
 export { ExaSearchQuota } from "./exa-web-gateway.js";
+export { WebDomainReader } from "./bemax/web/domain-reader.js";
+export { ResearchReaderQuota } from "./research-reader-quota.js";
 
 async function withAuthorizationCode(request: Request, response: Response): Promise<Response> {
   const path = new URL(request.url).pathname;
@@ -36,6 +40,7 @@ async function withAuthorizationCode(request: Request, response: Response): Prom
 
 export default {
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    env = withEmbeddedProjectICV(withEmbeddedResearchSource(env), ctx);
     ctx.waitUntil(env.DB.batch([
       env.DB.prepare("DELETE FROM staff_login_attempts WHERE created_at<?").bind(Date.now() - 86400000),
       env.DB.prepare("UPDATE staff_refresh_rotations SET encrypted_response='' WHERE encrypted_response!='' AND token_hash IN (SELECT token_hash FROM staff_refresh_tokens WHERE expires_at<=?)").bind(Date.now()),
@@ -67,6 +72,7 @@ export default {
     })());
   },
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    env = withEmbeddedProjectICV(withEmbeddedResearchSource(env), ctx);
     const path = new URL(request.url).pathname;
     const origin = request.headers.get("Origin");
     const allowed = (env.ALLOWED_ORIGINS ?? "").split(",").map((value) => value.trim());

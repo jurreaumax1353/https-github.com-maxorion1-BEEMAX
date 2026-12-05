@@ -1,27 +1,45 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { chatBemax, createConversation, getConversationMessages, searchMemory, type BemaxMemory, type WebSource } from "../../api/bemax";
+import { chatBemax, createConversation, getConversationMessages, listConversations, searchMemory, type BemaxConversation, type BemaxConversationMessage, type BemaxMemory, type WebSource } from "../../api/bemax";
 import { parseIntent } from "../../bemax/routing/intent-parser";
 import { routePortalIntent } from "../../bemax/routing/portal-router";
 import { projectCommand } from "../../bemax/routing/project-command";
 import { createProject } from "../../api/projects";
 import { researchExecutionCommand, researchWorkflowCommand } from "../../bemax/routing/research-command";
+import { simulationCommand } from "../../bemax/routing/simulation-command";
 import { createResearchWorkflow, ensureResearchIcv } from "../../api/workflows";
 import type { ApiError } from "../../api/client";
 import { SportsGameForm } from "./SportsGameForm";
 import { useGovernor } from "../../layouts/GovernorLayout";
 import { BemaxMemoryPanel } from "./BemaxMemoryPanel";
 import { BemaxPromptInput } from "./BemaxPromptInput";
-import { BemaxResponsePanel } from "./BemaxResponsePanel";
+import { BemaxResponsePanel, BemaxWebSources } from "./BemaxResponsePanel";
 import { BemaxToolPanel, type BemaxToolStatus } from "./BemaxToolPanel";
+import { ScenarioLab } from "../max-sim/ScenarioLab";
+import "../max-sim/max-sim.css";
 
-interface ChatMessage { role: "user" | "assistant"; content: string; }
+interface ChatMessage { role: "user" | "assistant"; content: string; webSources?: WebSource[]; }
+function restoreMessages(history: BemaxConversationMessage[]): ChatMessage[] {
+  return history.flatMap((message): ChatMessage[] => {
+    if (message.role !== "user" && message.role !== "assistant") return [];
+    const stored = message.metadata?.webSources;
+    const webSources = message.role === "assistant" && Array.isArray(stored) ? stored.filter((source) => {
+      if (!source || typeof source.id !== "string" || typeof source.title !== "string" || typeof source.snippet !== "string" || typeof source.url !== "string") return false;
+      try { const url = new URL(source.url); return url.protocol === "https:" && !url.username && !url.password; } catch { return false; }
+    }) : undefined;
+    return [{ role: message.role, content: message.content, webSources }];
+  });
+}
 
 export function BemaxHud() {
   const navigate = useNavigate();
   const { role } = useGovernor();
   const [sportsForm, setSportsForm] = useState(false);
+  const [simulationOpen, setSimulationOpen] = useState(false);
   const [conversationId, setConversationId] = useState("");
+  const [conversations, setConversations] = useState<BemaxConversation[]>([]);
+  const [conversationBusy, setConversationBusy] = useState(true);
+  const [historyError, setHistoryError] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [response, setResponse] = useState("");
   const [confidence, setConfidence] = useState<number>();
@@ -40,34 +58,61 @@ export function BemaxHud() {
   const [pendingResearch, setPendingResearch] = useState<string | null>(null);
   const [createdWorkflowId, setCreatedWorkflowId] = useState("");
   const [actionError, setActionError] = useState(false);
-  const creation = useRef<Promise<{ id: string }> | null>(null);
+  const initialization = useRef<Promise<{ conversation: BemaxConversation; conversations: BemaxConversation[]; history: BemaxConversationMessage[] }> | null>(null);
+  const conversationInFlight = useRef(false);
   const workflowInFlight = useRef(false);
   const workflowRequestId = useRef("");
   const directResearchRequest = useRef<{ name: string; key: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    creation.current ??= createConversation();
-    creation.current.then(async ({ id }) => {
-      if (cancelled) return;
-      setConversationId(id);
-      const history = await getConversationMessages(id);
+    initialization.current ??= (async () => {
+      const conversations = await listConversations();
+      const conversation = conversations[0] ?? await createConversation();
+      const history = await getConversationMessages(conversation.id);
+      return { conversation, conversations: conversations.length ? conversations : [conversation], history };
+    })();
+    initialization.current.then(({ conversation, conversations, history }) => {
       if (!cancelled) {
-        setMessages(history.flatMap((message): ChatMessage[] =>
-          message.role === "user" || message.role === "assistant"
-            ? [{ role: message.role, content: message.content }]
-            : []
-        ));
+        setConversationId(conversation.id);
+        setConversations(conversations);
+        setMessages((previous) => previous.length ? previous : restoreMessages(history));
       }
     }).catch((cause: unknown) => {
-      if (!cancelled) setError(cause instanceof Error ? cause.message : "Unable to start a BEEMAX conversation.");
-    });
+      if (!cancelled) { setError(cause instanceof Error ? cause.message : "Unable to open BEEMAX conversations."); setActionError(true); setHistoryError("Conversation history is unavailable."); }
+    }).finally(() => { if (!cancelled) setConversationBusy(false); });
     return () => { cancelled = true; };
   }, []);
+
+  const refreshConversations = useCallback(async () => {
+    try { setConversations(await listConversations()); setHistoryError(""); }
+    catch { setHistoryError("Conversation history is unavailable."); }
+  }, []);
+
+  const switchConversation = useCallback(async (id?: string) => {
+    if (conversationInFlight.current || loading || conversationBusy || (id && id === conversationId)) return;
+    conversationInFlight.current = true; setConversationBusy(true); setError("");
+    try {
+      const nextId = id ?? (await createConversation()).id;
+      const history = id ? await getConversationMessages(nextId) : [];
+      setConversationId(nextId);
+      setMessages(restoreMessages(history));
+      setResponse(""); setConfidence(undefined); setWebSources(undefined); setMemories([]); setMemoryError("");
+      setPendingResearch(null); setPendingProject(null); setCreatedProjectId(""); setCreatedWorkflowId(""); setActionError(false); setLastPrompt(""); setActiveTools("idle");
+      await refreshConversations();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to open the conversation."); setActionError(true);
+    } finally { conversationInFlight.current = false; setConversationBusy(false); }
+  }, [conversationId, conversationBusy, loading, refreshConversations]);
 
   const handlePrompt = useCallback(async (prompt: string) => {
     setError(""); setResponse(""); setConfidence(undefined); setWebSources(undefined); setLastPrompt(prompt);
     setPendingResearch(null); setPendingProject(null); setCreatedProjectId(""); setCreatedWorkflowId(""); setActionError(false);
+    if (simulationCommand(prompt)) {
+      setMemories([]); setMemoryError(""); setActiveTools("idle"); setSimulationOpen(true);
+      setMessages((previous) => [...previous, { role: "user", content: prompt }, { role: "assistant", content: "MAX-SIM is ready. Choose your assumptions and run a local comparison." }]);
+      return;
+    }
     const project = projectCommand(prompt);
     if (project) {
       setMemories([]); setMemoryError("");
@@ -145,13 +190,14 @@ export function BemaxHud() {
       setConfidence(result.confidence);
       setWebSources(result.webSources);
       setActiveTools("completed");
-      setMessages((previous) => [...previous, { role: "assistant", content: result.response || "No response was returned." }]);
+      setMessages((previous) => [...previous, { role: "assistant", content: result.response || "No response was returned.", webSources: result.webSources }]);
+      void refreshConversations();
       await memoryRequest;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "BEEMAX could not complete the request.");
       setActiveTools("failed");
     } finally { setLoading(false); }
-  }, [conversationId, navigate, role, webSearch]);
+  }, [conversationId, navigate, role, webSearch, refreshConversations]);
 
   const confirmProject = useCallback(async () => {
     if (!pendingProject || workflowInFlight.current || role !== "Governor") return;
@@ -189,11 +235,25 @@ export function BemaxHud() {
 
   return (
     <section className="bemax-hud" aria-label="BEEMAX command surface">
-      <header className="bemax-hud__heading"><div><span className="bemax-hud__eyebrow">PORTAL COMMAND SURFACE</span><h2>BEEMAX</h2></div>
-        <span className={`bemax-hud__connection ${conversationId ? "is-ready" : ""}`} aria-live="polite">{conversationId ? "SESSION READY" : "CONNECTING"}</span>
+      <header className="bemax-hud__heading"><div className="bemax-hud__identity"><span className="bemax-hud__mark" aria-hidden="true">✦</span><div><span className="bemax-hud__eyebrow">YOUR PORTAL ASSISTANT</span><h2>BEEMAX</h2></div></div>
+        <span className={`bemax-hud__connection ${conversationId ? "is-ready" : ""}`} aria-live="polite">{conversationId ? "Conversation ready" : error ? "Conversation unavailable" : "Connecting"}</span>
       </header>
-      <BemaxPromptInput onSubmit={handlePrompt} loading={loading} />
+      <div className="bemax-conversations">
+        <button type="button" onClick={() => void switchConversation()} disabled={loading || conversationBusy}>New conversation</button>
+        <details><summary>Recent conversations</summary>
+          <p>Up to 50 recent conversations; each shows the latest 100 saved messages. AI chat is saved; Portal commands and local comparisons are not.</p>
+          {historyError && <p role="alert">{historyError} <button type="button" onClick={() => void refreshConversations()}>Retry history</button></p>}
+          {!historyError && conversations.length === 0 && <p>No earlier conversations found.</p>}
+          <ul>{conversations.map((conversation) => <li key={conversation.id}>
+            <button type="button" disabled={loading || conversationBusy || conversation.id === conversationId} aria-current={conversation.id === conversationId ? "true" : undefined} onClick={() => void switchConversation(conversation.id)}>
+              {conversation.title} · {new Date(conversation.updatedAt).toLocaleString()}{conversation.id === conversationId ? " (current)" : ""}
+            </button></li>)}</ul>
+        </details>
+      </div>
+      <BemaxPromptInput onSubmit={handlePrompt} loading={loading || conversationBusy} />
       <label className="bemax-web-option"><input type="checkbox" checked={webSearch} disabled={loading} onChange={(event) => setWebSearch(event.target.checked)} /> Search the web for answers (sends your question to the search service)</label>
+      <p><button type="button" onClick={() => setSimulationOpen((open) => !open)} aria-expanded={simulationOpen} aria-controls={simulationOpen ? "bemax-simulation" : undefined}>{simulationOpen ? "Close MAX-SIM comparison" : "Try a MAX-SIM comparison"}</button></p>
+      {simulationOpen && <div id="bemax-simulation"><ScenarioLab /><p><Link to="/portal/max-sim">Open MAX-SIM workspace</Link></p></div>}
       {pendingProject && <section className="panel" aria-label="Confirm project"><h3>Confirm project</h3>
         <p>{pendingProject.name} · {pendingProject.module}</p><p>Research, analysis, writing and review steps will be queued for supervision.</p>
         <button type="button" disabled={loading} onClick={() => void confirmProject()}>Create project</button>{" "}
@@ -207,12 +267,12 @@ export function BemaxHud() {
       {sportsForm && role === "Governor" && <SportsGameForm onClose={() => setSportsForm(false)} />}
       <div className="bemax-hud__messages" role="log" aria-live="polite" aria-relevant="additions">
         {messages.length === 0 && <p className="bemax-hud__empty">Ask BEEMAX to open a Portal workspace or answer a question.</p>}
-        {messages.map((message, index) => <article className={`bemax-hud__message is-${message.role}`} key={`${index}-${message.role}`}><span>{message.role === "user" ? "YOU" : "BEEMAX"}</span><p>{message.content}</p></article>)}
+        {messages.map((message, index) => <article className={`bemax-hud__message is-${message.role}`} key={`${index}-${message.role}`}><span>{message.role === "user" ? "YOU" : "BEEMAX"}</span><p>{message.content}</p>{message.webSources && <details><summary>Sources for this answer</summary><BemaxWebSources sources={message.webSources} /></details>}</article>)}
       </div>
       <BemaxResponsePanel response={response} confidence={confidence} evidence={memories} webSources={webSources} loading={loading} error={error} onRetry={actionError ? undefined : retryLast} />
       <div className="bemax-hud__support-panels"><BemaxMemoryPanel memories={memories} loading={memoryLoading} error={memoryError} /><BemaxToolPanel onStatus={setActiveTools} /></div>
       <p className="bemax-hud__tool-status" aria-live="polite">Tool activity: {activeTools}</p>
-      <footer className="bemax-hud__footer">Navigation opens Portal pages. MAX-SIM loads a recorded scenario and does not start a new simulation.</footer>
+      <footer className="bemax-hud__footer">Say “run MAX-SIM comparison” to try a local what-if model. Navigation opens Portal pages.</footer>
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { applyD1Migrations, createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
+import { applyD1Migrations, createExecutionContext, createScheduledController, env, waitOnExecutionContext } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
 import { beforeAll, describe, expect, it } from "vitest";
 import worker from "../../apps/worker/src/index";
@@ -8,15 +8,16 @@ import { signStaffJwt } from "../../apps/worker/src/staff-jwt";
 
 const bindings = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[] };
 const runtime = { ...bindings, ENV: "test", ENVIRONMENT: "test" };
+const syntheticQuota = { idFromName: (name: string) => name, get: () => ({ fetch: async () => new Response(null, { status: 204 }) }) } as unknown as DurableObjectNamespace;
 beforeAll(async () => {
   await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS);
   const now = new Date().toISOString();
   await bindings.DB.prepare("INSERT INTO icv_registry(id,name,role,domain,status,updated_by,created_at,updated_at) VALUES('research-icv','Research ICV','research','global','inactive','governor',?,?)").bind(now, now).run();
   await bindings.DB.prepare("UPDATE icv_registry SET status='active',updated_at=? WHERE id='research-icv'").bind(now).run();
 });
-async function post(path: string, body: unknown, key = crypto.randomUUID()) {
+async function post(path: string, body: unknown, key = crypto.randomUUID(), overrides: Partial<Env> = {}) {
   const ctx = createExecutionContext();
-  const response = await worker.fetch(new Request(`https://portal.test${path}`, { method: "POST", headers: { Authorization: "Bearer synthetic-test-token", "Content-Type": "application/json", "Idempotency-Key": key }, body: JSON.stringify(body) }), runtime, ctx);
+  const response = await worker.fetch(new Request(`https://portal.test${path}`, { method: "POST", headers: { Authorization: "Bearer synthetic-test-token", "Content-Type": "application/json", "Idempotency-Key": key }, body: JSON.stringify(body) }), { ...runtime, ...overrides }, ctx);
   await waitOnExecutionContext(ctx);
   return response;
 }
@@ -27,6 +28,49 @@ async function create() {
   return (await response.json() as { workflowId: string }).workflowId;
 }
 describe("durable research startup", () => {
+  it("uses the embedded curated reader for supervised research and requires review", async () => {
+    const calls: string[] = [];
+    const reader = { idFromName: (host: string) => host, get: () => ({ fetch: async (_url: string, init: RequestInit) => {
+      calls.push(JSON.parse(String(init.body)).url);
+      return Response.json({ pageStatus: "read", pageText: "Synthetic regulator excerpt for review.",
+        contentSha256: "a".repeat(64), fetchedAt: new Date().toISOString() });
+    } }) } as unknown as DurableObjectNamespace;
+    const settings: Partial<Env> = { RESEARCH_EXECUTION_MODE: "research", RESEARCH_SOURCE_EMBEDDED_ENABLED: "true",
+      BROWSER: {} as Pick<BrowserRun, "quickAction">, WEB_DOMAIN_READER: reader, WEB_ALLOWED_DOMAINS: "agency.gov", RESEARCH_READER_QUOTA: syntheticQuota, RESEARCH_READER_DAILY_LIMIT: "2",
+      RESEARCH_SOURCE_CATALOG: JSON.stringify([{ url: "https://agency.gov/rules", title: "Synthetic regulations", source: "Synthetic agency",
+        publishedAt: new Date(Date.now() - 60_000).toISOString(), keywords: ["regulations"] }]) };
+    const response = await post("/api/workflows", { ...input, autoExecute: true }, crypto.randomUUID(), settings);
+    expect(response.status).toBe(201);
+    const { workflowId } = await response.json() as { workflowId: string };
+    expect(calls).toEqual(["https://agency.gov/rules"]);
+    expect(await bindings.DB.prepare("SELECT status FROM workflows WHERE workflow_id=?").bind(workflowId).first()).toEqual({ status: "review" });
+    const result = await bindings.DB.prepare("SELECT payload FROM workflow_results WHERE workflow_id=?").bind(workflowId).first<{ payload: string }>();
+    expect(JSON.parse(result!.payload)).toMatchObject({ findings: [{ text: "Synthetic regulator excerpt for review.", citation: "source-1" }],
+      citations: [{ url: "https://agency.gov/rules" }] });
+    expect((await post(`/api/workflows/${workflowId}/complete`, { reason: "Reviewed synthetic source evidence" })).status).toBe(200);
+  });
+  it("fails before creating work when the embedded catalog is invalid", async () => {
+    const response = await post("/api/workflows", { ...input, name: "Invalid embedded catalog", autoExecute: true }, crypto.randomUUID(),
+      { RESEARCH_EXECUTION_MODE: "research", RESEARCH_SOURCE_EMBEDDED_ENABLED: "true", BROWSER: {} as Pick<BrowserRun, "quickAction">,
+        WEB_DOMAIN_READER: {} as DurableObjectNamespace, WEB_ALLOWED_DOMAINS: "agency.gov", RESEARCH_SOURCE_CATALOG: "[]", RESEARCH_READER_QUOTA: syntheticQuota, RESEARCH_READER_DAILY_LIMIT: "2" });
+    expect(response.status).toBe(503);
+    expect(await bindings.DB.prepare("SELECT workflow_id FROM workflows WHERE name='Invalid embedded catalog'").first()).toBeNull();
+  });
+  it("recovers a pending research startup with the embedded source on a scheduled run", async () => {
+    const id = await create(), now = new Date().toISOString();
+    await bindings.DB.prepare(`INSERT INTO research_orchestration_jobs(id,workflow_id,actor,request_key,status,stage,next_attempt_at,created_at,updated_at,execution_mode)
+      VALUES(?,?,?,?,'pending','resolve',?,?,?,'research')`).bind(crypto.randomUUID(), id, "governor", crypto.randomUUID(), now, now, now).run();
+    const reader = { idFromName: (host: string) => host, get: () => ({ fetch: async () => Response.json({ pageStatus: "read",
+      pageText: "Synthetic recovered evidence.", contentSha256: "a".repeat(64), fetchedAt: new Date().toISOString() }) }) } as unknown as DurableObjectNamespace;
+    const ctx = createExecutionContext();
+    await worker.scheduled(createScheduledController({ cron: "* * * * *" }), { ...runtime, RESEARCH_SOURCE_EMBEDDED_ENABLED: "true",
+      BROWSER: {} as Pick<BrowserRun, "quickAction">, WEB_DOMAIN_READER: reader, WEB_ALLOWED_DOMAINS: "agency.gov", RESEARCH_READER_QUOTA: syntheticQuota, RESEARCH_READER_DAILY_LIMIT: "2",
+      RESEARCH_SOURCE_CATALOG: JSON.stringify([{ url: "https://agency.gov/rules", title: "Synthetic regulations", source: "Synthetic agency",
+        publishedAt: new Date(Date.now() - 60_000).toISOString(), keywords: ["regulations"] }]) }, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(await bindings.DB.prepare("SELECT status FROM workflows WHERE workflow_id=?").bind(id).first()).toEqual({ status: "review" });
+    expect(await bindings.DB.prepare("SELECT COUNT(*) AS n FROM workflow_results WHERE workflow_id=?").bind(id).first()).toEqual({ n: 1 });
+  });
   it("creates and runs explicitly requested work without a browser coordinator", async () => {
     const response = await post("/api/workflows", { ...input, autoExecute: true });
     expect(response.status).toBe(201);

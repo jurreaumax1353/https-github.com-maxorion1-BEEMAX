@@ -10,7 +10,67 @@ Repository snapshot when this plan was written: PRs [#2](https://github.com/maxj
 
 Follow the [Portal-OS1 architecture authority](../PORTAL_OS1_ARCHITECTURE_AUTHORITY.md), existing [provider contracts](provider-adapters.md), and [MAX-CORE runtime and recovery contract](../../max-core/docs/RuntimeSlice.md). Keep existing identity, customer/staff access boundaries, stored history and governed approvals compatible while implementing this plan. Model outputs are proposals; backend policy and authorised actors control actions.
 
-## Sequence and release gates
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:984c9bd3cd8ccbc7ade351d2a7fe2959e8f5b4c8c549c531c1fe447f44f1115a -->
+
+## Current sequence and release gates
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:1163ea144c3c41d6d580c0b00b6688f0bb2ad82cdd106a3418519863f67811e0 -->
+
+This sequence reflects the owner's current direction: shared platform first, a Marketplace revenue path, $0 development target, no R2 for now, and the existing two Worker topology. Paid services or increased limits require the owner's explicit choice. Free-tier and account-wide costs must be verified independently. Use the [ecosystem tracker](max-ecosystem-tracker.md) for backlog IDs, evidence, dependencies and deployment status. The architecture authority and existing security, governance, ownership and API guarantees remain in force.
+
+The [first production release aim](first-production-release.md) connects MAX-SPORTS, MAX-GAMES and the Marketplace through Portal-OS, BEEMAX and the shared MAX ecosystem. The full set of advanced features required at that release remains to be confirmed.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+| Order | Target | Working outcome and release evidence |
+| --- | --- | --- |
+| 1 | Portal-OS and MAX-CORE | Governed identity, registry, durable workflows, audit, monitoring and recovery; verify access boundaries and restoration. |
+| 2 | BEEMAX and ICV runtime | Source-backed research and supervised multi-ICV work; verify citations, approvals, leases, retries and production providers. |
+| 3 | Marketplace revenue | Approved product, verified payment settlement, entitlement and delivery; separately verify seller onboarding and payouts. Work may proceed alongside platform hardening. |
+| 4 | Shared MAX modules and domains | Use identity, memory, knowledge, tracking and reproducible simulation in Portal, MAX-SPORTS and MAX-GAMES; show actual data and model limitations. |
+| 5 | MAX-INTERNET and broader architecture | Expand owned retrieval, data exchange and domain modules with verified evidence; plan MAX-TELECOMMUNICATIONS as later infrastructure. |
+| 6 | Project-controlled BEEMAX model | Preserve the original data provenance, evaluation, approval and rollback gates; provision suitable data and compute only when the owner chooses a budget. |
+
+Phases may overlap. Real research remains subject to Governor review; production payment claims require verified settlement. Local prototypes are not proof of deployment or production readiness.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:96e58998721cdcbc7429c51624d196ad8af35c9e36b867ca68db459e6a2aade1 -->
+
+## MAX-GAMES and Marketplace destination
+
+MAX-GAMES is intended to deliver immersive, industry-quality playable games and simulations across MAX domains. Portal-OS is the entry and control surface, BEEMAX assists with coordination, and MAX-SIM can supply simulation logic where suitable. The visual target calls for an actual game production pipeline: environments, materials, lighting, animation, sound, interaction and performance on the chosen devices. An engine such as Unity or Unreal remains a decision for the first project; a module map or schematic does not meet this milestone.
+
+The Marketplace is intended as the ecosystem's storefront, gallery and showcase for digital work, including games, simulations, art, media and applications. Public discovery, previews and access must respect creator rights, ownership and the existing separation between public commerce and private operations. Sales require verified settlement, entitlement and delivery; the existing paid Wardrobe guard remains in force.
+
+### First playable release slice
+
+1. Choose the first experience, target devices and engine; define a playable loop and measurable visual, interaction and performance goals. Check tooling, asset rights and hardware needs against the $0 development target before using paid resources.
+2. Build a bounded playable scene with suitable licensed or original assets, animation, lighting, audio and controls. Run and assess it on the target platform; the existing synthetic sports replay is an early demonstration and does not establish this quality level.
+3. Connect the experience to Portal-OS and, where required, governed BEEMAX and MAX-SIM interfaces. Verify identity, launch, data ownership and failure handling without assuming that a Cloudflare Worker renders the game.
+4. Present the experience through a Marketplace listing and gallery or showcase preview. Verify publication authority and asset rights; add purchase, entitlement and delivery only after their payment and access gates pass.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:451397cf5e5d9f510138c1dd79b142fb32fda06a7cd0029d0e728593deda1370 -->
+
+The current Portal uses browser-based Three.js for a synthetic replay; the Marketplace has catalog and art foundations. Production-grade game rendering, asset production, immersive showcase delivery and real paid sales remain unverified. This plan does not enable R2 or paid services.
+
+The [BEMAX Sports OS roadmap](max-sports-roadmap.md) tracks the owner’s V1 dashboard, V2 live game intelligence and V3 digital twin targets alongside the current implementation status.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+## Earlier technical proposal
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+The following table and the six phase sections below preserve the earlier GPU-first technical proposal and its gates. Its numbering and estimated weeks or months are historical planning assumptions, not the current priority order or an approved budget.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 | Phase | Target | Planned deliverable | Exit gate |
 | --- | --- | --- | --- |

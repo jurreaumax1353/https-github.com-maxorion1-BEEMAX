@@ -20,6 +20,17 @@ export default function MissionControlPage() {
   const registries = useApi(load, 30000);
   return <section className="page-shell"><div className="page-heading"><div><div className="eyebrow">PORTAL-OS1</div><h1>Mission Control</h1></div></div>
     <EcosystemOverview />
+    <section className="panel mission-workspaces" aria-labelledby="mission-workspaces-title">
+      <div><h2 id="mission-workspaces-title">Ecosystem workspaces</h2><p>Open your tools and domain workspaces.</p></div>
+      <nav className="mission-workspace-links" aria-label="Ecosystem workspaces">
+        <Link to="/portal/bemax">BEEMAX <span aria-hidden="true">↗</span></Link>
+        <Link to="/portal/domains/max-sports">MAX-SPORTS <span aria-hidden="true">↗</span></Link>
+        <Link to="/portal/max-sim">MAX-SIM <span aria-hidden="true">↗</span></Link>
+        <Link to="/portal/marketplace">Marketplace <span aria-hidden="true">↗</span></Link>
+        <Link to="/portal/ecosystem">MAX Universe <span aria-hidden="true">↗</span></Link>
+        <Link to="/governance">Governance <span aria-hidden="true">↗</span></Link>
+      </nav>
+    </section>
     <AsyncState {...registries} retry={registries.reload} />
     <div className="mission-grid mission-command-grid">
       <DeclaredTopologyPanel topology={registries.data?.topology} />

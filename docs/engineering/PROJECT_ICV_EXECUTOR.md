@@ -18,4 +18,18 @@ The existing neuron reservation is a local budget control; the Cloudflare accoun
 
 <!-- /coderabbit-ai-generated:v1 -->Each step has a durable operation record and an idempotency key. Concurrent calls share the stored result. If a provider call or storage outcome is uncertain, the operation is fenced and future calls fail closed rather than repeat a potentially billed call. This prevents duplicate inference but requires operator reconciliation or a new project for that step; automatic recovery of an uncertain operation is not implemented. A cancelled call may already have reached the provider. Migration rollback refuses to discard operation records.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:51d60a35a5266cc04dcb0a64d96e8aa3f593e5a35b5c2d602e2702af418b0e6e -->
+
 Synthetic integration tests exercise the service, neuron accounting and project review path. They do not verify a live model call, model quality, account billing, distributed recovery, or production deployment.
+
+## Optional embedded Portal executor
+
+The Portal Worker can invoke this same handler internally for project steps, avoiding a separate executor deployment. An existing `PROJECT_ICV_EXECUTOR` binding takes precedence. The embedded path is disabled unless both `PROJECT_ICV_EMBEDDED_ENABLED=true` and `PROJECT_ICV_EXECUTOR_ENABLED=true` are configured. It is never exposed as a public route. HTTP requests and scheduled recovery use the same handler and project review requirements.
+
+Before exposing the embedded executor to project startup, the Portal checks the selected provider's static configuration. Workers AI requires a valid account ID and API token, an approved configured model with known reservation rates, a valid daily neuron limit and `BEEMAX_MAX_BILLED_USD=0`. The AI binding alone does not satisfy this executor's existing HTTP adapter credentials. Other providers retain their explicit billing approval and budget requirements. These checks do not establish provider health, remaining account allowance, model quality or account-wide billing limits.
+
+Apply and verify migration 0035 and all production release gates before enabling either project flag. A Governor JWT and `PROJECT_ORCHESTRATION_ENABLED=true` remain required for production. Real research also requires a separately configured or embedded research source. Validate Cloudflare account limits before any live call; no account-wide $0 guarantee is provided here.
+
+<!-- /coderabbit-ai-generated:v1 -->
