@@ -6,6 +6,7 @@ const links = [
   ["/portal/governor", "governance", "Governor console"],
   ["/portal/mission-control", "dashboard", "Mission Control"],
   ["/portal/ecosystem", "globe", "MAX Universe"],
+  ["/portal/domains/max-sports", "globe", "MAX-SPORTS"],
   ["/portal/max-sim", "spark", "MAX-SIM"],
   ["/portal/institute", "governance", "Institute & USS"],
   ["/portal/intelligence", "spark", "Intelligence"],

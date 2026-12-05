@@ -8,7 +8,15 @@ Snapshot: 2026-12-05. This is a planning and evidence document, not a production
 
 UNIVERSE-MAX contains the envisioned MAX architecture. The shared platform connects MAX-CORE, Portal-OS, BEEMAX, ICVs and governance; architectural modules such as MAX-IDENTITY, MAX-KNOWLEDGE, MAX-SIM, MAX-PHYSICS, MAX-MATH, MAX-REALITY and MAX-VIRTUAL can serve multiple domains. MAX-SPORTS, MAX-GAMES, MAX-MEDIA and the Marketplace provide domain experiences. MAX-INTERNET and eventually MAX-TELECOMMUNICATIONS are the intended access, knowledge-exchange and transport layers. Governance and human authority apply across the stack.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:6142b7d3fd60000befb9bd110a1203e5865b8393f052ff6797390e2c86424154 -->
+
 These modules describe intended capabilities, not demonstrated scientific theories or proof that the named systems are active. The [architecture authority](../PORTAL_OS1_ARCHITECTURE_AUTHORITY.md), existing security, ownership, audit and API contracts continue to govern implementation.
+
+The [first production release aim](first-production-release.md) is a connected MAX-SPORTS, MAX-GAMES and Marketplace within the Umbrella, accessible through Portal-OS and governed through BEEMAX and the shared platform. The advanced feature scope is still to be confirmed.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Current priorities and constraints
 
@@ -31,7 +39,45 @@ Registration declares a module; it does not establish that its service is runnin
 
 ## Universe-MAX Alpha backlog
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:4fec9aebd746edc86082f5a9c436288a65ed1e8ef3b834d9e7f289a8d53883b5 -->
+
 The IDs and scope below track the requested MVP. API names and types are proposals: inspect and preserve existing interfaces, consumers and authorization rules before changing them.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:6b8a8dab31caa5a7a904f376b69d91b607c4d3ef0f8a5a94d9a79b093f10ee90 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:d665d5f6e3946b020d56bd5bc0e1b71116d8928eba12a01dc874979d72d75d8c -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:550da593affd3696e1ba6d35d93398a250e5b98c24dc58443783cb0ed20fb8a1 -->
+
+The [MAX-SIM identity integration proposal](max-sim-identity-proposal.md) maps the owner’s identity-physics concepts into the ecosystem. The owner confirmed that identity will be an additional model alongside sports and other simulations; its rules still need definition. The [product blueprint](../engineering/MAX_SIM_PRODUCT_BLUEPRINT.md) records decision-scenario software and other commercial paths as opportunities to validate.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:21b2d7ccc662602f2e3edf88a81ef24831e9fbc13244c008a7ace0a1959e9e78 -->
+
+The [MAX-SPORTS implementation architecture](max-sports-implementation.md) maps the domain and ICV proposal onto the existing repository. Its first local slice compares supplied game scores; validated predictions and independent domain operations remain future work. The [Sports OS roadmap](max-sports-roadmap.md) records the V1–V3 target progression and its delivery gates.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:8314c15a8eb5ecba031bb87044a74dd529295c2455f348c33e5dafe8390a6f23 -->
 
 | ID | Work | Status and next evidence |
 | --- | --- | --- |
@@ -53,8 +99,8 @@ The IDs and scope below track the requested MVP. API names and types are proposa
 | VIEW-001 | Observe events, signals and patterns | Planned. Define input contracts and an evidence-backed first observation capability. |
 | VIEW-002 | Trends and anomalies | Planned. Define data, evaluation and uncertainty before claiming detection. |
 | SIM-001 | Scenario assumptions, variables and graph | Local prototype. Recorded scenario viewer and browser what-if inputs exist; generalized saved scenario builder remains. |
-| SIM-002 | Execute scenarios, outcomes and reports | Local prototype. MAX-CORE supports deterministic replay and the local what-if lab runs in-browser; durable governed runs and reports remain. |
-| BEEMAX-001 | Objective and module routing | Partial. Intent routing and workflow commands exist; connect authorized module execution and report availability accurately. |
+| SIM-002 | Execute scenarios, outcomes and reports | Local prototype. MAX-CORE supports deterministic replay; the browser what-if lab is available in MAX-SIM and from BEEMAX. Durable governed runs and reports remain. |
+| BEEMAX-001 | Objective and module routing | Partial. An explicit command opens the local MAX-SIM comparison; generalized module routing, verified discovery and governed execution remain. |
 | BEEMAX-002 | Decompose goals, assign and track | Partial. Explicit project graphs and reviewed steps exist; arbitrary goal decomposition and real executor verification remain. |
 | BEEMAX-003 | Knowledge, context and inference | Partial. Provider routing, memory and context exist; validate source grounding, quality and production providers. |
 | ICV-001 | Registry, discovery and roles | Partial. D1 registry and capability resolver exist; verify production registration and service availability. |
@@ -63,22 +109,36 @@ The IDs and scope below track the requested MVP. API names and types are proposa
 | GOV-001 | User, ICV and module permissions | Partial. Staff access and Governor review exist; verify all service and customer boundaries. |
 | GOV-002 | Policies, constraints and audit | Partial. Policy and audit mechanisms exist; prove enforcement and retained evidence across modules. |
 
+<!-- /coderabbit-ai-generated:v1 -->
+
 ## Commercial and experience milestones
 
 <!-- coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:38a419f50fcf461e7083d37dfe01c3fce81a24c1de80e3962eecaad239591f7a -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ce9d9ef9947f7ea40b7a143795674c8325436ec4b429bc2a27b36a72a4feb3ca -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:7294391d2ad010e5a5233790312699250a4b8fbe143bfd29f39e6228894d1ff1 -->
+
 | Area | Status | Next evidence |
 | --- | --- | --- |
-| Marketplace revenue | Partial; production unverified | Verify customer identity, approved publication, payment settlement, entitlements, delivery and refunds before a real sale. |
+| Marketplace storefront, gallery and showcase | Partial; production unverified | Support discovery and presentation of ecosystem digital work, creator rights and approved publication; verify settlement, entitlement, delivery and refunds before a real sale. |
 | Wardrobe checkout | Partial; payment integrity blocker | The checkout needs verified settlement and tests before paid use. |
 | Seller submissions and MAX-ART | Partial; disabled by default | [Intake](../engineering/MARKETPLACE_SELLER_INTAKE.md) and review exist; seller onboarding, moderation, publication and payouts require connection and verification. No R2 now. |
-| BEEMAX chat | Partial | Improve conversation navigation, streaming and attachments while preserving action authorization and review. |
-| MAX-SPORTS / MAX-GAMES | Local prototype | Sports replay and local what-if UI use synthetic data. Build a validated domain scenario and interactive experience; real footage and tracking require suitable rights and sources. |
+| BEEMAX chat | Local prototype | Recent conversations can be reopened locally with saved chat sources; validate production access and add streaming and attachments while preserving authorization. |
+| MAX-SPORTS / MAX-GAMES | Local prototype | The sports replay uses synthetic data. Choose a first engine and playable experience, then build and evaluate an immersive slice with suitable assets, controls and performance; real footage and tracking require rights and sources. |
 | MAX-INTERNET | Partial | Verify retrieval and provenance, then develop an owned search index and data-exchange contracts. Exa search snippets do not meet the stricter research evidence contract. |
 | MAX-TELECOMMUNICATIONS | Planned | Define partner, connectivity and operating requirements after software use and demand justify the work. |
 | BEEMAX model | Prototype | [Training and evaluation direction](beemax-foundation-model.md) exists; approved data, compute, evaluated weights and hosting remain. |
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated:v1 -->
 
@@ -104,10 +164,24 @@ MAX-PHYSICS, MAX-MATH, MAX-REALITY, MAX-VIRTUAL, MAX-VIEW, MAX-RENDER, MAX-MEMOR
 
 <!-- /coderabbit-ai-generated:v1 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:c5f0b464b297265b34e1861f57ced1bfae7da6e1b3a60e8a4ae7ac4820aa98da -->
+
 ## Local evidence and production gates
 
+The authenticated MAX-SIM recorded-scenario reader is connected locally and was tested with a synthetic D1 run. It reads existing records and does not generate or independently verify sports data. Production deployment is unverified.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
 - Prior local validation ran 371 application/integration tests and 57 MAX-CORE tests; browser tests covered the MAX-SIM lab, sports demo and BEEMAX navigation. These are synthetic/local results and must be reassessed after relevant changes.
-- The local research source, reader quota, project executor and MAX-SIM lab are uncommitted changes in this checkout. The embedded research and project execution paths are disabled by default and have not been verified with live providers.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:4e454936893185d0357b21ab76c1f849db94735597398447e7619e49c322ce11 -->
+
+- The research source, reader quota, project executor and MAX-SIM lab are committed to the task branch. The embedded research and project execution paths are disabled by default and have not been verified with live providers. The BEEMAX MAX-SIM comparison is a local change; its production deployment is unverified.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - A local 100-workflow run was a labelled research demonstration, not 100 real-source production workflows.
 <!-- coderabbit-ai-generated:v1 -->
 

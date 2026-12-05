@@ -36,5 +36,6 @@ export * from "./icv/sports/SportsEvents.js";
 export * from "./icv/sports/ICVSports.js";
 export * from "./provenance/index.js";
 export * from "./feedback/sports.js";
+export * from "./analytics/sports-form.js";
 export * from "./runtime/recovery/RuntimeSnapshot.js";
 export * from "./runtime/recovery/RecoveryPolicy.js";

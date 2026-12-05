@@ -1,7 +1,7 @@
 import { api, apiWithRetry } from "./client";
 
 export interface BemaxConversation { id: string; title: string; createdAt: string; updatedAt: string; }
-export interface BemaxConversationMessage { id: string; conversationId: string; role: "system" | "user" | "assistant"; content: string; createdAt: string; }
+export interface BemaxConversationMessage { id: string; conversationId: string; role: "system" | "user" | "assistant"; content: string; createdAt: string; metadata?: { confidence?: number; webSources?: WebSource[] }; }
 export interface WebSource { id: string; title: string; url: string; snippet: string; pageStatus?: "read" | "unavailable" | "not_attempted"; pageText?: string; truncated?: boolean;
   contentSha256?: string; fetchedAt?: string; contentWarning?: "instruction-like content omitted"; }
 export interface BemaxChatResponse { response: string; memoriesUsed: string[]; confidence: number; memoriesCreated?: string[]; webSources?: WebSource[]; }
@@ -11,6 +11,9 @@ export interface BemaxToolResult { success: boolean; output: unknown; }
 export function createConversation(title = "BEEMAX HUD Session") {
   // Creation is not retried automatically: a timed-out POST may already have created a conversation.
   return api<BemaxConversation>("/api/bemax/conversations", { method: "POST", body: JSON.stringify({ title }) });
+}
+export function listConversations() {
+  return apiWithRetry<BemaxConversation[]>("/api/bemax/conversations");
 }
 export function getConversationMessages(conversationId: string) {
   return apiWithRetry<BemaxConversationMessage[]>(`/api/bemax/conversations/${encodeURIComponent(conversationId)}/messages`);

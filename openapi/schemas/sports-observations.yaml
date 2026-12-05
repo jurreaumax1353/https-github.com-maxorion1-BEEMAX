@@ -1,0 +1,41 @@
+# coderabbit-ai-generated:v1
+SportsObservationInput:
+  type: object
+  additionalProperties: false
+  required: [league, gameDate, homeTeam, awayTeam, homeScore, awayScore, sourceUrl]
+  properties:
+    league: { type: string, enum: [NFL, NBA, MLB, NHL, SOCCER] }
+    gameDate: { type: string, format: date, description: Calendar date of a completed game; future dates are rejected. }
+    homeTeam: { type: string, minLength: 1, maxLength: 80 }
+    awayTeam: { type: string, minLength: 1, maxLength: 80 }
+    homeScore: { type: integer, minimum: 0, maximum: 999 }
+    awayScore: { type: integer, minimum: 0, maximum: 999 }
+    sourceUrl: { type: string, format: uri, maxLength: 500, description: 'Public HTTPS source without credentials, query or fragment. The source is not fetched or verified.' }
+SportsObservation:
+  type: object
+  additionalProperties: false
+  required: [id, league, gameDate, homeTeam, awayTeam, homeScore, awayScore, sourceUrl, recordedAt]
+  properties:
+    id: { type: string }
+    league: { type: string, enum: [NFL, NBA, MLB, NHL, SOCCER] }
+    gameDate: { type: string, format: date }
+    homeTeam: { type: string, minLength: 1, maxLength: 80 }
+    awayTeam: { type: string, minLength: 1, maxLength: 80 }
+    homeScore: { type: integer, minimum: 0, maximum: 999 }
+    awayScore: { type: integer, minimum: 0, maximum: 999 }
+    sourceUrl: { type: string, format: uri, maxLength: 500 }
+    recordedAt: { type: string, format: date-time }
+SportsObservationPage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      maxItems: 25
+      items: { $ref: '#/SportsObservation' }
+SportsObservationResponse:
+  type: object
+  required: [observation, replayed]
+  properties:
+    observation: { $ref: '#/SportsObservation' }
+    replayed: { type: boolean }

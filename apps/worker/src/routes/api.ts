@@ -8,6 +8,8 @@ import { icvRegistryApi } from "./icv-registry.js";
 import { securityApi } from "./security.js";
 import { projectsApi } from "./projects.js";
 import { researchRuntimeApi } from "./research-runtime.js";
+import { maxSimApi } from "../max-sim.js";
+import { sportsObservationsApi } from "../sports-observations.js";
 import type { Env } from "../types";
 
 import {
@@ -21,6 +23,10 @@ const json = (value: unknown, status = 200) => Response.json(value, { status });
 
 export async function routeApi(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const path = new URL(request.url).pathname;
+  const sportsObservations = await sportsObservationsApi(request, env);
+  if (sportsObservations) return sportsObservations;
+  const simulation = await maxSimApi(request, env);
+  if (simulation) return simulation;
   const sellerReview = await sellerReviewApi(request, env);
   if (sellerReview) return sellerReview;
   const security = await securityApi(request, env);

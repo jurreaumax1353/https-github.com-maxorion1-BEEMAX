@@ -1,0 +1,67 @@
+# coderabbit-ai-generated:v1
+observations:
+  get:
+    operationId: listSportsObservations
+    summary: List the staff member's manually reported game records
+    description: Returns at most 25 records ordered by game date, scoped to the authenticated staff identity. Sources are not verified.
+    tags: [Sports]
+    x-implementation-status: implemented
+    x-required-role: Staff
+    responses:
+      '200':
+        description: Owner-scoped records.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/SportsObservationPage }
+      '401': { $ref: ../openapi.yaml#/components/responses/Unauthorized }
+      '403': { description: Origin or access is not allowed. }
+  post:
+    operationId: createSportsObservation
+    summary: Record a manually reported final score
+    description: The source URL is recorded for later review; the service does not fetch or verify it. Identical retries using the same key replay the record.
+    tags: [Sports]
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-contract-test:
+      path: /sports/observations
+      status: 400
+      body: {}
+    parameters:
+      - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: ../openapi.yaml#/components/schemas/SportsObservationInput }
+          example:
+            league: NFL
+            gameDate: '2024-01-07'
+            homeTeam: Example home
+            awayTeam: Example away
+            homeScore: 21
+            awayScore: 14
+            sourceUrl: https://example.org/game
+    responses:
+      '200':
+        description: Existing record replayed.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/SportsObservationResponse }
+      '201':
+        description: Record created.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/SportsObservationResponse }
+      '400':
+        description: Invalid record or idempotency key.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/ApiError }
+      '401': { $ref: ../openapi.yaml#/components/responses/Unauthorized }
+      '403':
+        description: Governor permission required or origin not allowed.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/ApiError }
+      '409': { description: Idempotency key used for different data. }
+      '413': { description: Request exceeds 4096 bytes. }

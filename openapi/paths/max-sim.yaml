@@ -1,0 +1,45 @@
+# coderabbit-ai-generated:v1
+latest:
+  get:
+    summary: Get the latest recorded MAX-SIM scenario for a game
+    description: Returns the latest completed stored run and its scenario tree. The results are not verified forecasts or live telemetry.
+    operationId: getLatestMaxSimScenario
+    tags: [Runtime]
+    x-implementation-status: implemented
+    x-required-role: Staff
+    parameters:
+      - name: gameId
+        in: path
+        required: true
+        description: Nonblank game ID without control characters.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 120
+    responses:
+      '200':
+        description: Latest completed run, or null values if none is recorded.
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/MaxSimResponse
+      '400':
+        description: Invalid game ID.
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '401':
+        $ref: ../openapi.yaml#/components/responses/Unauthorized
+      '403':
+        description: Request origin or access is not allowed.
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '500':
+        description: Stored scenario is invalid or the database is unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError

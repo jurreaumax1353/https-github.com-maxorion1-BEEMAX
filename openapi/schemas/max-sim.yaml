@@ -1,0 +1,36 @@
+# coderabbit-ai-generated:v1
+MaxSimRun:
+  type: object
+  required: [id, gameId, sport, baselineWinProb, createdAt]
+  properties:
+    id: { type: string }
+    gameId: { type: string }
+    sport: { type: string }
+    baselineWinProb: { type: number, minimum: 0, maximum: 100 }
+    createdAt: { type: string }
+MaxSimNode:
+  type: object
+  required: [id, condition, probability, impactVector, flowDelta, outcomeState]
+  properties:
+    id: { type: string }
+    condition: { type: string }
+    probability: { type: number, minimum: 0, maximum: 100 }
+    impactVector: { type: string }
+    flowDelta: { type: number, minimum: -100, maximum: 100 }
+    outcomeState: { type: string, enum: [FAVORABLE, NEUTRAL, CRITICAL_RISK] }
+    children:
+      type: array
+      items:
+        $ref: ../openapi.yaml#/components/schemas/MaxSimNode
+MaxSimResponse:
+  type: object
+  required: [run, rootNode]
+  properties:
+    run:
+      anyOf:
+        - $ref: ../openapi.yaml#/components/schemas/MaxSimRun
+        - type: 'null'
+    rootNode:
+      anyOf:
+        - $ref: ../openapi.yaml#/components/schemas/MaxSimNode
+        - type: 'null'

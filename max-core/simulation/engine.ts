@@ -30,6 +30,16 @@ export interface SimulationProvenance<T = unknown> {
   readonly stepMs: 1000;
   readonly records: readonly SimulationRecord<T>[];
 }
+export interface SimulationTransition {
+  readonly id: string;
+  readonly expectedTick: number;
+  readonly inputs: SimulationInput;
+}
+export interface SimulationTransitionResult<T> {
+  readonly output: T;
+  readonly tick: number;
+  readonly replayed: boolean;
+}
 export interface SimulationTickState {
   readonly tickId: number;
   readonly timestamp: number;
@@ -73,6 +83,7 @@ export class SimulationEngine<T> {
   private tickIndex = 0;
   private readonly records: SimulationRecord<T>[] = [];
   private readonly historyLog: SimulationTickState[] = [];
+  private readonly transitions = new Map<string, { expectedTick: number; inputs: string; recordIndex: number }>();
 
   constructor(private readonly model: SimulationModel<T>) {
     if (!model.id.trim() || !model.version.trim())
@@ -108,6 +119,34 @@ export class SimulationEngine<T> {
     this.state = next;
     this.tickIndex++;
     return this.snapshot;
+  }
+
+  /**
+   * Apply one guarded transition, or replay the original result of an identical retry.
+   * Adapted from Planetary-MAX's versioned transition pattern (11c9946).
+   * Receipts are local to this engine instance and are not durable or distributed.
+   */
+  advanceOnce(transition: SimulationTransition): SimulationTransitionResult<T> {
+    if (!transition || typeof transition.id !== "string" || !transition.id.trim() || transition.id.length > 255)
+      throw new TypeError("A transition ID of 1–255 characters is required");
+    if (!Number.isSafeInteger(transition.expectedTick) || transition.expectedTick < 0)
+      throw new TypeError("Expected tick must be a nonnegative safe integer");
+    if (!transition.inputs || typeof transition.inputs !== "object" || Array.isArray(transition.inputs))
+      throw new TypeError("Transition inputs must be an object");
+    const input = copy(transition.inputs);
+    const signature = stableJson(input);
+    const previous = this.transitions.get(transition.id);
+    if (previous) {
+      if (previous.expectedTick !== transition.expectedTick || previous.inputs !== signature)
+        throw new Error("Transition ID already used for different inputs or expected tick");
+      const record = this.records[previous.recordIndex]!;
+      return { output: copy(record.output), tick: record.tick + 1, replayed: true };
+    }
+    if (transition.expectedTick !== this.tickIndex) throw new Error("Simulation tick conflict");
+    const recordIndex = this.records.length;
+    const output = this.advance(input);
+    this.transitions.set(transition.id, { expectedTick: transition.expectedTick, inputs: signature, recordIndex });
+    return { output, tick: this.tickIndex, replayed: false };
   }
 
   /** Records a supplied state at one logical tick. History is isolate-local, not durable storage. */

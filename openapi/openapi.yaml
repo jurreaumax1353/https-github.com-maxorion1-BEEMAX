@@ -28,7 +28,13 @@ tags:
   description: Security operations and audit.
 - name: Governor
   description: Governor views and proposed operations.
+- name: Sports
+  description: Manually recorded sports data.
 paths:
+  /sports/observations:
+    $ref: ./paths/sports-observations.yaml#/observations
+  /max-sim/games/{gameId}/latest:
+    $ref: ./paths/max-sim.yaml#/latest
   /projects:
     $ref: ./paths/projects.yaml#/projects
   /projects/{projectId}:
@@ -204,6 +210,20 @@ components:
         maximum: 99999
         default: 25
   schemas:
+    SportsObservationInput:
+      $ref: ./schemas/sports-observations.yaml#/SportsObservationInput
+    SportsObservation:
+      $ref: ./schemas/sports-observations.yaml#/SportsObservation
+    SportsObservationPage:
+      $ref: ./schemas/sports-observations.yaml#/SportsObservationPage
+    SportsObservationResponse:
+      $ref: ./schemas/sports-observations.yaml#/SportsObservationResponse
+    MaxSimRun:
+      $ref: ./schemas/max-sim.yaml#/MaxSimRun
+    MaxSimNode:
+      $ref: ./schemas/max-sim.yaml#/MaxSimNode
+    MaxSimResponse:
+      $ref: ./schemas/max-sim.yaml#/MaxSimResponse
     ProjectSummary:
       $ref: ./schemas/projects.yaml#/ProjectSummary
     Project:

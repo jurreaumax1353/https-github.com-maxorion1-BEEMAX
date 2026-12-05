@@ -100,6 +100,13 @@
 .bemax-voice-note,.bemax-voice-transcript { color:#72849a; font-size:11px; }
 .bemax-voice-error { color:#ad4b51; }
 .bemax-web-option { margin:8px 22px 0; padding:0; color:#5f7289; font-size:11px; }
+.bemax-conversations { padding:14px 22px 0; display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap; color:#5f7289; font-size:12px; }
+.bemax-conversations summary { cursor:pointer; padding:8px 0; color:#344b67; font-weight:700; }
+.bemax-conversations p { max-width:42em; line-height:1.5; }
+.bemax-conversations ul { list-style:none; padding:0; margin:0; max-height:180px; overflow-y:auto; }
+.bemax-conversations li { margin:4px 0; }
+.bemax-conversations li button { width:100%; text-align:left; font-size:12px; }
+.bemax-conversations button[aria-current] { color:#416eae; font-weight:700; }
 .bemax-hud__messages { min-height:95px; max-height:300px; padding:18px 22px; }
 .bemax-hud__empty,.bemax-hud__footer,.bemax-hud__tool-status { color:#8090a1; font-size:11px; }
 .bemax-hud__message { padding:12px 14px; border-color:#e8eef5; background:#f7f9fc; }
