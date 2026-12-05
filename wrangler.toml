@@ -6,6 +6,9 @@ account_id = "99960cd7f2ea8da54f2a37fa3d8beda3"
 [ai]
 binding = "AI"
 
+[browser]
+binding = "BROWSER"
+
 [assets]
 directory = "./apps/pages/dist"
 binding = "ASSETS"
@@ -23,6 +26,10 @@ BEEMAX_HIDE_COST_ESTIMATES_IN_UI = "true"
 ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,https://portal-os1.pages.dev,https://portal-os1-969.pages.dev,https://max-games.pages.dev,https://https-github-com-maxorion1-beemax.maxjurrreau1350.workers.dev"
 ICVS_ENABLED = "true"
 MAX_PROCESS_HEAP_BYTES = 2097152 # 2MB Hard Cap
+# Keep research disabled until a source, cost controls, and release checks are approved.
+RESEARCH_SOURCE_EMBEDDED_ENABLED = "false"
+RESEARCH_RUNTIME_ENABLED = "false"
+RESEARCH_READER_DAILY_LIMIT = "0"
 
 [[d1_databases]]
 binding = "DB"
@@ -35,7 +42,9 @@ bindings = [
   { name = "MICROKERNEL_ACTOR", class_name = "MicrokernelProcessActor" },
   { name = "FACTORY_ACTOR", class_name = "ProductFactoryActor" },
   { name = "INSTANT_SPACE", class_name = "InstantSpaceDurableObject" },
-  { name = "EXA_SEARCH_QUOTA", class_name = "ExaSearchQuota" }
+  { name = "EXA_SEARCH_QUOTA", class_name = "ExaSearchQuota" },
+  { name = "WEB_DOMAIN_READER", class_name = "WebDomainReader" },
+  { name = "RESEARCH_READER_QUOTA", class_name = "ResearchReaderQuota" }
 ]
 
 [exports.MicrokernelProcessActor]
@@ -51,6 +60,14 @@ type = "durable-object"
 storage = "sqlite"
 
 [exports.ExaSearchQuota]
+type = "durable-object"
+storage = "sqlite"
+
+[exports.WebDomainReader]
+type = "durable-object"
+storage = "sqlite"
+
+[exports.ResearchReaderQuota]
 type = "durable-object"
 storage = "sqlite"
 

@@ -161,6 +161,18 @@ ResearchRuntimeDetail:
       type: [string, 'null']
       enum: [runtime_disabled, invalid_mode, source_unconfigured, null]
       description: Configuration or session blocker for a new start. Null does not verify the source, billing, or production release gates.
+    sourceSetup:
+      type: object
+      description: Configuration presence only; this does not verify availability, source approval, network isolation or costs. A separate source service can be used instead of the embedded reader.
+      required: [sourceAvailable, embeddedEnabled, browserBinding, readerBinding, quotaBinding, quotaConfigured, catalogValid]
+      properties:
+        sourceAvailable: {type: boolean}
+        embeddedEnabled: {type: boolean}
+        browserBinding: {type: boolean}
+        readerBinding: {type: boolean}
+        quotaBinding: {type: boolean}
+        quotaConfigured: {type: boolean}
+        catalogValid: {type: boolean, description: 'Catalog and domain list pass format validation; this does not verify source approval, freshness or correctness.'}
     resolution:
       type:
       - object
