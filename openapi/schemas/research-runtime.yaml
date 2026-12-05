@@ -153,6 +153,14 @@ ResearchRuntimeDetail:
       description: Durable startup status and its latest failure, if a startup was requested.
     executionEnabled:
       type: boolean
+    nextExecutionMode:
+      type: [string, 'null']
+      enum: [demonstration, research, null]
+      description: Current mode for a new start; null means the configuration is invalid.
+    startBlocker:
+      type: [string, 'null']
+      enum: [runtime_disabled, invalid_mode, source_unconfigured, null]
+      description: Configuration or session blocker for a new start. Null does not verify the source, billing, or production release gates.
     resolution:
       type:
       - object

@@ -189,8 +189,8 @@ export function BemaxHud() {
 
   return (
     <section className="bemax-hud" aria-label="BEEMAX command surface">
-      <header className="bemax-hud__heading"><div><span className="bemax-hud__eyebrow">PORTAL COMMAND SURFACE</span><h2>BEEMAX</h2></div>
-        <span className={`bemax-hud__connection ${conversationId ? "is-ready" : ""}`} aria-live="polite">{conversationId ? "SESSION READY" : "CONNECTING"}</span>
+      <header className="bemax-hud__heading"><div className="bemax-hud__identity"><span className="bemax-hud__mark" aria-hidden="true">✦</span><div><span className="bemax-hud__eyebrow">YOUR PORTAL ASSISTANT</span><h2>BEEMAX</h2></div></div>
+        <span className={`bemax-hud__connection ${conversationId ? "is-ready" : ""}`} aria-live="polite">{conversationId ? "Conversation ready" : error ? "Conversation unavailable" : "Connecting"}</span>
       </header>
       <BemaxPromptInput onSubmit={handlePrompt} loading={loading} />
       <label className="bemax-web-option"><input type="checkbox" checked={webSearch} disabled={loading} onChange={(event) => setWebSearch(event.target.checked)} /> Search the web for answers (sends your question to the search service)</label>

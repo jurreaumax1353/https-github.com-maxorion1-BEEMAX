@@ -134,6 +134,10 @@ export async function handleWardrobeCheckout(request: Request, env: Env): Promis
     items.push({ variantId, quantity, priceCents: variant.price_cents });
   }
 
+  // This route has no provider-verified settlement flow. Never create a paid
+  // order or reserve stock for a nonzero cart until that flow is implemented.
+  if (totalCents > 0) return json({ error: "Paid Wardrobe checkout is temporarily unavailable" }, 503);
+
   const statements = [
     env.DB.prepare(
       `INSERT INTO wardrobe_orders (id, customer_id, status, total_cents, shipping_address_json)

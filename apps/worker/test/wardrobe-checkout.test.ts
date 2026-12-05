@@ -2,14 +2,14 @@ import {
   env,
   applyD1Migrations,
 } from "cloudflare:test";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
 import marketplaceWorker from "../src/marketplace-worker";
 import type { Env } from "../src/types";
 import { randomToken } from "../src/customer-auth";
 import { sha256 } from "../src/access";
 
-const bindings = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[] };
+const bindings = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[]; TEST_ROLLBACKS: Record<string, string> };
 const origin = "https://max.test";
 
 beforeAll(async () => {
@@ -81,13 +81,13 @@ describe("Wardrobe checkout", () => {
     expect(invalid.status).toBe(400);
   });
 
-  it("creates a paid order and decrements variant inventory atomically", async () => {
+  it("creates a free order and decrements variant inventory atomically", async () => {
     const customer = await customerFixture();
-    const { variantId } = await productFixture(4);
+    const { variantId } = await productFixture(4, 0);
     const response = await checkout(customer.cookie, [{ variantId, quantity: 2 }]);
     expect(response.status).toBe(201);
     const result = await response.json() as { orderId: string; totalCents: number; status: string };
-    expect(result).toMatchObject({ totalCents: 2500, status: "PAID" });
+    expect(result).toMatchObject({ totalCents: 0, status: "PAID" });
     expect(
       await bindings.DB.prepare("SELECT stock_quantity FROM wardrobe_variants WHERE id=?")
         .bind(variantId).first("stock_quantity"),
@@ -95,13 +95,13 @@ describe("Wardrobe checkout", () => {
     expect(
       await bindings.DB.prepare("SELECT quantity,unit_price_cents FROM wardrobe_order_items WHERE order_id=?")
         .bind(result.orderId).first(),
-    ).toEqual({ quantity: 2, unit_price_cents: 1250 });
+    ).toEqual({ quantity: 2, unit_price_cents: 0 });
   });
 
   it("does not oversell when concurrent checkouts contend for the last unit", async () => {
     const firstCustomer = await customerFixture();
     const secondCustomer = await customerFixture();
-    const { variantId } = await productFixture(1);
+    const { variantId } = await productFixture(1, 0);
     const responses = await Promise.all([
       checkout(firstCustomer.cookie, [{ variantId, quantity: 1 }]),
       checkout(secondCustomer.cookie, [{ variantId, quantity: 1 }]),
@@ -117,5 +117,29 @@ describe("Wardrobe checkout", () => {
       await bindings.DB.prepare("SELECT COUNT(*) FROM wardrobe_order_items WHERE variant_id=?")
         .bind(variantId).first("COUNT(*)"),
     ).toBe(1);
+  });
+
+  it("rejects repeated paid checkouts without creating orders or consuming inventory, even with a payment binding", async () => {
+    const user = await customerFixture(), { variantId } = await productFixture(4);
+    const paymentCall = vi.fn(async () => Response.json({ status: "paid" }));
+    const payments = { fetch: paymentCall } as unknown as Fetcher;
+    const results = await Promise.all([checkout(user.cookie, [{ variantId, quantity: 2 }]), checkout(user.cookie, [{ variantId, quantity: 2 }], { PAYMENTS: payments })]);
+    expect(results.map((result) => result.status)).toEqual([503, 503]);
+    expect(paymentCall).not.toHaveBeenCalled();
+    expect(await bindings.DB.prepare("SELECT COUNT(*) AS n FROM wardrobe_orders WHERE customer_id=?").bind(user.id).first()).toEqual({ n: 0 });
+    expect(await bindings.DB.prepare("SELECT COUNT(*) AS n FROM wardrobe_order_items WHERE variant_id=?").bind(variantId).first()).toEqual({ n: 0 });
+    expect(await bindings.DB.prepare("SELECT stock_quantity FROM wardrobe_variants WHERE id=?").bind(variantId).first()).toEqual({ stock_quantity: 4 });
+  });
+
+  it("blocks old Worker inserts and updates at the database boundary and restores guards after rollback", async () => {
+    const user = await customerFixture(), id = crypto.randomUUID();
+    const insert = (amount: number) => bindings.DB.prepare("INSERT INTO wardrobe_orders(id,customer_id,status,total_cents,shipping_address_json) VALUES (?,?,'PAID',?,'{}')").bind(id, user.id, amount).run();
+    await expect(insert(100)).rejects.toThrow(/verified settlement/);
+    await insert(0);
+    await expect(bindings.DB.prepare("UPDATE wardrobe_orders SET total_cents=100 WHERE id=?").bind(id).run()).rejects.toThrow(/verified settlement/);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0037_block_unverified_wardrobe_payments"]!);
+    await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS);
+    await expect(bindings.DB.prepare("UPDATE wardrobe_orders SET total_cents=100 WHERE id=?").bind(id).run()).rejects.toThrow(/verified settlement/);
+    expect(await bindings.DB.prepare("SELECT total_cents FROM wardrobe_orders WHERE id=?").bind(id).first()).toEqual({ total_cents: 0 });
   });
 });

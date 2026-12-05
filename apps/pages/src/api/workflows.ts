@@ -22,6 +22,8 @@ export const workflowAction = (id: string, action: "queue" | "requeue" | "cancel
 export interface ResearchRuntimeDetail {
   executionEnabled: boolean;
   executionMode?: string;
+  nextExecutionMode?: "demonstration" | "research" | null;
+  startBlocker?: "runtime_disabled" | "invalid_mode" | "source_unconfigured" | null;
   startup?: { id: string; status: string; stage: string; retry_count: number; next_attempt_at: string; failure_code: string | null } | null;
   resolution: { capability: string; icv_id: string; resolved_at: string } | null;
   assignments: Array<{ assignmentId: string; workflowId: string; icvId: string; status: string; assignedAt: string; retryCount?: number; failureReason?: string; nextRetryAt?: string }>;
@@ -61,6 +63,8 @@ export async function ensureResearchIcv(): Promise<void> {
 export async function startResearchDemonstration(workflowId: string): Promise<string | undefined> {
   const state = await getResearchRuntime(workflowId);
   if (!state.executionEnabled) throw new Error("Research execution is not enabled in this environment.");
+  if (state.startBlocker === "invalid_mode") throw new Error("Research execution mode is invalid. Review the runtime configuration.");
+  if (state.startBlocker === "source_unconfigured") throw new Error("Research source is not configured. Review the source setup before starting.");
   if (state.result) return state.executionMode;
   await ensureResearchIcv();
   const suffix = state.startup?.status === "failed" ? state.startup.id : "start";

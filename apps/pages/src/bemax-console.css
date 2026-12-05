@@ -78,3 +78,56 @@
 .module-graph span { color: #596473; font-size: 11px; margin-left: 8px; }
 
 .bemax-web-option { display: flex; align-items: center; gap: 6px; padding: 4px 12px; color: #b7c8d2; font-size: 10px; }
+
+/* BEEMAX command workspace. */
+.bemax-hud { height:auto; min-height:580px; color:#283b52; border:1px solid #dbe3ef; border-radius:16px; background:#fff; box-shadow:0 12px 35px #1d34500d; overflow:visible; }
+.bemax-hud__heading { padding:20px 22px; border-bottom:1px solid #e7edf4; }
+.bemax-hud__identity { display:flex; align-items:center; gap:12px; }
+.bemax-hud__mark { display:grid; place-items:center; width:40px; height:40px; border-radius:12px; color:#fff; background:linear-gradient(135deg,#547ad7,#7563c8); font-size:19px; }
+.bemax-hud__heading h2 { margin:4px 0 0; color:#1d3049; font-size:20px; letter-spacing:-.02em; }
+.bemax-hud__eyebrow { color:#8090a4; font-size:10px; font-weight:700; letter-spacing:.11em; }
+.bemax-hud__connection { padding:7px 10px; border-radius:99px; color:#87632d; background:#fff7e9; font-size:11px; letter-spacing:0; white-space:nowrap; }
+.bemax-hud__connection.is-ready { color:#32765a; background:#eaf7ef; }
+.bemax-prompt { padding:20px 22px 4px; border-top:0; }
+.bemax-prompt__label { margin-bottom:8px; color:#31445c; font-size:13px; font-weight:700; }
+.bemax-prompt__row { gap:8px; }
+.bemax-prompt input,.bemax-tool-list input { color:#283b52; border:1px solid #d8e2ed; border-radius:8px; background:#f9fbfd; font-size:13px; }
+.bemax-prompt input { padding:12px 14px; }
+.bemax-prompt button,.bemax-tool-list button,.bemax-response-panel button { color:#fff; border-radius:8px; background:#4b6fba; font-size:12px; }
+.bemax-prompt button { padding:10px 15px; }
+.bemax-prompt__voice { background:#eff3fa !important; color:#405c81 !important; }
+.bemax-prompt button:disabled { opacity:.5; }
+.bemax-voice-note,.bemax-voice-transcript { color:#72849a; font-size:11px; }
+.bemax-voice-error { color:#ad4b51; }
+.bemax-web-option { margin:8px 22px 0; padding:0; color:#5f7289; font-size:11px; }
+.bemax-hud__messages { min-height:95px; max-height:300px; padding:18px 22px; }
+.bemax-hud__empty,.bemax-hud__footer,.bemax-hud__tool-status { color:#8090a1; font-size:11px; }
+.bemax-hud__message { padding:12px 14px; border-color:#e8eef5; background:#f7f9fc; }
+.bemax-hud__message.is-user { border-color:#dce8f7; background:#f0f6fe; }
+.bemax-hud__message > span { color:#5680b3; font-size:10px; font-weight:700; letter-spacing:.08em; }
+.bemax-hud__message p { color:#31445c; font-size:13px; line-height:1.6; }
+.bemax-response-panel,.bemax-side-panel { padding:16px 22px; border-color:#e8edf4; }
+.bemax-response-panel h3,.bemax-side-panel h3 { color:#344b67; font-size:12px; letter-spacing:0; }
+.bemax-response-panel p,.bemax-side-panel p,.bemax-response-panel li,.bemax-side-panel li { color:#5f7289; font-size:12px; line-height:1.6; }
+.bemax-response-panel__confidence,.bemax-side-panel li span { color:#4e779b !important; }
+.bemax-response-panel a,.bemax-side-panel a { color:#416eae; }
+.bemax-hud__support-panels { min-height:120px; max-height:260px; border-color:#e8edf4; }
+.bemax-side-panel + .bemax-side-panel { border-color:#e8edf4; }
+.bemax-side-panel li strong { color:#344b67; }
+.bemax-tool-list label { color:#72849a; font-size:11px; }
+.bemax-tool-list input { padding:8px; font-size:12px; }
+.bemax-hud__tool-status,.bemax-hud__footer { padding:8px 22px; margin:0; }
+.bemax-hud__error { color:#9d3b46; background:#fff1f2; font-size:12px; }
+.bemax-workspace > .bemax-hud { height:auto; }
+.bemax-domain-rail a { border-color:#dce5f0; background:#fff; color:#31445c; }
+.bemax-domain-rail a:hover,.bemax-domain-rail a:focus-visible { border-color:#84a7d9; }
+.bemax-domain-rail a span { color:#7a8da2; }
+.bemax-spatial-panel .bemax-hud { height:100%; min-height:0; overflow-y:auto; }
+@media (max-width:700px) {
+  .bemax-hud__heading,.bemax-prompt,.bemax-response-panel,.bemax-side-panel { padding-left:16px; padding-right:16px; }
+  .bemax-prompt__row { flex-wrap:wrap; }
+  .bemax-prompt__row input { flex-basis:100%; }
+  .bemax-hud__support-panels { grid-template-columns:1fr; max-height:none; }
+  .bemax-side-panel + .bemax-side-panel { border-left:0; border-top:1px solid #e8edf4; }
+  .bemax-workspace > .bemax-hud { height:auto; }
+}

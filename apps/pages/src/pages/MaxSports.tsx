@@ -1,5 +1,8 @@
 import { Link } from "react-router-dom";
 import MaxSim from "./MaxSim";
+import { lazy, Suspense } from "react";
+
+const SportsReplay = lazy(() => import("../components/sports-replay/SportsReplay"));
 
 export default function MaxSports() {
   return (
@@ -9,9 +12,10 @@ export default function MaxSports() {
         <div>
           <div className="eyebrow">DOMAIN WORKSPACE</div>
           <h1>MAX-SPORTS<span className="title-dot">.</span></h1>
-          <p>Explore recorded sports scenarios by game ID.</p>
+          <p>Explore a synthetic play and recorded sports scenarios by game ID.</p>
         </div>
       </div>
+      <Suspense fallback={<p>Loading play lab…</p>}><SportsReplay /></Suspense>
       <MaxSim embedded />
     </section>
   );

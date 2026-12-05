@@ -28,9 +28,13 @@ function catalog(env:Env):CatalogEntry[] | null {
   return entries;
 }
 
+/** Validate configuration before a workflow claims an execution. */
+export function hasResearchCatalog(env: Env): boolean {
+  return catalog(env) !== null;
+}
+
 /** Service binding for a small curated catalog, not a general web search index. */
-export default {
-  async fetch(request:Request, env:Env):Promise<Response> {
+export async function searchCuratedResearch(request:Request, env:Env, quota?:DurableObjectNamespace):Promise<Response> {
     if (new URL(request.url).pathname!=="/search" || request.method!=="POST") return Response.json({error:"Not found"},{status:404});
     let body:unknown;
     try { body=await boundedJson(new Response(request.body),2048); } catch { return Response.json({error:"Invalid request"},{status:400}); }
@@ -47,6 +51,14 @@ export default {
     const results:Record<string,unknown>[]=[];
     for (const {item} of selected) {
       try {
+        if (quota) {
+          const reservation=await quota.get(quota.idFromName("daily-research-reader")).fetch("https://quota.internal/reserve",{method:"POST"});
+          if (!reservation.ok) {
+            retryable=true;
+            retryAfter=Math.max(retryAfter,retryAfterSeconds(reservation.headers.get("Retry-After")) ?? 0);
+            continue;
+          }
+        }
         const host=new URL(item.url).hostname;
         const stub=env.WEB_DOMAIN_READER.get(env.WEB_DOMAIN_READER.idFromName(host));
         const response=await stub.fetch("https://reader.internal/read",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:item.url,query})});
@@ -67,5 +79,6 @@ export default {
     }
     if (!results.length && retryable) return Response.json({error:"Research sources temporarily unavailable"},{status:503,headers:retryAfter ? {"Retry-After":String(retryAfter)} : undefined});
     return Response.json({results},{headers:{"Cache-Control":"no-store"}});
-  },
-} satisfies ExportedHandler<Env>;
+}
+
+export default { fetch(request:Request, env:Env):Promise<Response> { return searchCuratedResearch(request, env); } } satisfies ExportedHandler<Env>;

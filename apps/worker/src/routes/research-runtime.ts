@@ -198,8 +198,13 @@ export async function researchRuntimeApi(request: Request, env: Env, ctx: Execut
       const execution = await env.DB.prepare("SELECT execution_mode FROM research_executions WHERE workflow_id=?").bind(id).first<{ execution_mode: string }>();
       const startup = await env.DB.prepare("SELECT id,status,stage,retry_count,next_attempt_at,failure_code,execution_mode FROM research_orchestration_jobs WHERE workflow_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1").bind(id).first<{ execution_mode: string }>();
       const executionMode = execution?.execution_mode ?? startup?.execution_mode ?? env.RESEARCH_EXECUTION_MODE ?? "demonstration";
-      return json({ executionEnabled: !production || (env.RESEARCH_RUNTIME_ENABLED === "true" && !!identity.sessionId),
-        executionMode, startup, resolution: resolved, assignments: assignments.results.map(assignmentResponse), result: storedResult ? resultResponse(storedResult) : null, events: events.results });
+      const executionEnabled = !production || (env.RESEARCH_RUNTIME_ENABLED === "true" && !!identity.sessionId);
+      const configuredMode = env.RESEARCH_EXECUTION_MODE ?? "demonstration";
+      const nextExecutionMode = configuredMode === "demonstration" || configuredMode === "research" ? configuredMode : null;
+      const startBlocker = !executionEnabled ? "runtime_disabled" : !nextExecutionMode ? "invalid_mode"
+        : nextExecutionMode === "research" && !env.RESEARCH_SOURCE ? "source_unconfigured" : null;
+      return json({ executionEnabled, executionMode, nextExecutionMode, startBlocker,
+        startup, resolution: resolved, assignments: assignments.results.map(assignmentResponse), result: storedResult ? resultResponse(storedResult) : null, events: events.results });
     }
     if (complete && request.method === "POST") {
       const body = await readObject(request).catch(() => null);

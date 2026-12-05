@@ -1,0 +1,37 @@
+.sports-replay { margin: 28px 0 46px; padding: 26px; border: 1px solid #dbe4ef; border-radius: 16px; background: #f8fafc; }
+.replay-heading { display:flex; justify-content:space-between; align-items:start; gap:20px; margin-bottom:24px; }
+.replay-heading h2 { margin:5px 0 8px; font-size:26px; letter-spacing:-.04em; color:#172d48; }
+.replay-heading p,.replay-sidebar p { color:#6d7c8e; font-size:13px; line-height:1.6; margin:0; }
+.replay-demo-badge { border:1px solid #b6cde8; border-radius:100px; padding:8px 12px; background:#eef6ff; color:#34689b; font-size:9px; font-weight:700; letter-spacing:.08em; white-space:nowrap; }
+.replay-layout { display:grid; grid-template-columns:minmax(0,1fr) 280px; gap:16px; }
+.replay-main,.replay-sidebar { background:#fff; border:1px solid #e0e8f1; border-radius:12px; overflow:hidden; }
+.replay-main { padding:18px; }
+.replay-frame-header { display:flex; justify-content:space-between; gap:10px; margin-bottom:14px; }
+.replay-frame-header strong,.replay-frame-header span { display:block; }
+.replay-frame-header strong { color:#243950; font-size:14px; }
+.replay-frame-header span { color:#8a9aad; font-size:11px; margin-top:4px; }
+.replay-frame-header .replay-live-dot { color:#347bb0; font-weight:700; letter-spacing:.1em; }
+.replay-scene { width:100%; height:clamp(320px,38vw,470px); background:#eaf0f7; border-radius:8px; overflow:hidden; display:grid; place-items:center; }
+.replay-scene canvas { width:100%; height:100%; display:block; }
+.replay-fallback { display:block; width:100%; height:100%; object-fit:contain; }
+.replay-fallback-label { align-self:end; justify-self:end; position:absolute; margin:10px; padding:5px 8px; border-radius:4px; background:#ffffffdd; color:#516a80; font-size:10px; }
+.replay-scene { position:relative; }
+.replay-scene p { color:#4d5d6e; padding:20px; }
+.replay-legend { display:flex; flex-wrap:wrap; gap:12px 18px; padding:14px 0; font-size:11px; color:#63758a; }
+.replay-legend span { display:flex; align-items:center; gap:6px; }
+.replay-dot { width:9px; height:9px; border-radius:50%; background:#ddd; }
+.replay-dot.offense { background:#2372db; }.replay-dot.defense { background:#e05e57; }.replay-dot.vision { background:#83cce9; }.replay-dot.ball { background:#ee8d26; }
+.replay-timeline { display:flex; align-items:center; gap:12px; border-top:1px solid #e9edf3; padding-top:14px; }
+.replay-timeline button,.replay-sidebar button { border:1px solid #d4dfeb; border-radius:6px; background:#fff; padding:9px 12px; color:#315678; cursor:pointer; }
+.replay-timeline label { display:grid; flex:1; gap:4px; color:#778a9f; font-size:10px; }
+.replay-timeline input { width:100%; accent-color:#3183d2; }.replay-timeline output { color:#728399; font-size:11px; white-space:nowrap; }
+.replay-hint { margin:10px 0 0; color:#90a0b0; font-size:10px; }
+.replay-sidebar { display:flex; flex-direction:column; }
+.replay-side-section { padding:20px; }.replay-side-section + .replay-side-section { border-top:1px solid #e8edf3; }
+.replay-side-section h3 { margin:8px 0; color:#263b51; font-size:16px; }.replay-kicker { color:#8096ab; font-size:9px; font-weight:700; letter-spacing:.13em; }
+.replay-options { display:grid; gap:8px; margin:15px 0; }.replay-options button { display:grid; grid-template-columns:32px 1fr; text-align:left; align-items:center; gap:2px 9px; }
+.replay-options button[aria-pressed="true"] { border-color:#72a9e6; background:#f0f7ff; }.replay-options button span { grid-row:1/3; display:grid; place-items:center; width:30px; height:30px; border-radius:6px; background:#eaf2fb; color:#2d6aa5; }.replay-options button strong { font-size:12px; }.replay-options button small { color:#91a0ad; font-size:10px; }
+.replay-sidebar .replay-status { color:#47739a; font-size:11px; }.replay-upload { display:grid; gap:8px; margin-top:14px; color:#315678; font-size:12px; font-weight:700; }.replay-upload input { width:100%; font-size:11px; }.replay-file { overflow-wrap:anywhere; padding:8px 0; }.replay-sidebar video { display:block; width:100%; max-height:210px; margin-top:12px; background:#10151a; }
+.replay-disclaimer { margin:16px 0 0; color:#71839a; font-size:11px; line-height:1.6; }
+@media (max-width:900px) { .replay-layout { grid-template-columns:1fr; }.replay-sidebar { display:grid; grid-template-columns:1fr 1fr; }.replay-side-section + .replay-side-section { border-top:0; border-left:1px solid #e8edf3; } }
+@media (max-width:600px) { .sports-replay { padding:16px; }.replay-heading { flex-direction:column; }.replay-sidebar { grid-template-columns:1fr; }.replay-side-section + .replay-side-section { border-left:0; border-top:1px solid #e8edf3; }.replay-timeline { flex-wrap:wrap; }.replay-scene { height:290px; } }

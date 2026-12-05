@@ -10,7 +10,30 @@ Repository snapshot when this plan was written: PRs [#2](https://github.com/maxj
 
 Follow the [Portal-OS1 architecture authority](../PORTAL_OS1_ARCHITECTURE_AUTHORITY.md), existing [provider contracts](provider-adapters.md), and [MAX-CORE runtime and recovery contract](../../max-core/docs/RuntimeSlice.md). Keep existing identity, customer/staff access boundaries, stored history and governed approvals compatible while implementing this plan. Model outputs are proposals; backend policy and authorised actors control actions.
 
-## Sequence and release gates
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:984c9bd3cd8ccbc7ade351d2a7fe2959e8f5b4c8c549c531c1fe447f44f1115a -->
+
+## Current sequence and release gates
+
+This sequence reflects the owner's current direction: shared platform first, a Marketplace revenue path, $0 development target, no R2 for now, and the existing two Worker topology. Paid services or increased limits require the owner's explicit choice. Free-tier and account-wide costs must be verified independently. Use the [ecosystem tracker](max-ecosystem-tracker.md) for backlog IDs, evidence, dependencies and deployment status. The architecture authority and existing security, governance, ownership and API guarantees remain in force.
+
+| Order | Target | Working outcome and release evidence |
+| --- | --- | --- |
+| 1 | Portal-OS and MAX-CORE | Governed identity, registry, durable workflows, audit, monitoring and recovery; verify access boundaries and restoration. |
+| 2 | BEEMAX and ICV runtime | Source-backed research and supervised multi-ICV work; verify citations, approvals, leases, retries and production providers. |
+| 3 | Marketplace revenue | Approved product, verified payment settlement, entitlement and delivery; separately verify seller onboarding and payouts. Work may proceed alongside platform hardening. |
+| 4 | Shared MAX modules and domains | Use identity, memory, knowledge, tracking and reproducible simulation in Portal, MAX-SPORTS and MAX-GAMES; show actual data and model limitations. |
+| 5 | MAX-INTERNET and broader architecture | Expand owned retrieval, data exchange and domain modules with verified evidence; plan MAX-TELECOMMUNICATIONS as later infrastructure. |
+| 6 | Project-controlled BEEMAX model | Preserve the original data provenance, evaluation, approval and rollback gates; provision suitable data and compute only when the owner chooses a budget. |
+
+Phases may overlap. Real research remains subject to Governor review; production payment claims require verified settlement. Local prototypes are not proof of deployment or production readiness.
+
+## Earlier technical proposal
+
+The following table and the six phase sections below preserve the earlier GPU-first technical proposal and its gates. Its numbering and estimated weeks or months are historical planning assumptions, not the current priority order or an approved budget.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 | Phase | Target | Planned deliverable | Exit gate |
 | --- | --- | --- | --- |

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "../api/client";
 import { AsyncState } from "../components/AsyncState";
 import { MaxSimTree } from "../components/max-sim/MaxSimTree";
+import { ScenarioLab } from "../components/max-sim/ScenarioLab";
 import type { MaxSimResponse } from "../types/maxSim";
 import "../components/max-sim/max-sim.css";
 
@@ -30,12 +31,15 @@ export default function MaxSim({ embedded = false }: { embedded?: boolean }) {
     <>
       <div className="page-heading">
         <div>
-          <div className="eyebrow">MAX SIM · RECORDED EVIDENCE</div>
+          <div className="eyebrow">MAX SIM · SCENARIO LAB</div>
           {embedded ? <h2>Scenario branches<span className="title-dot">.</span></h2> : <h1>Scenario branches<span className="title-dot">.</span></h1>}
-          <p>View the latest completed scenario tree stored for a game. No live feed or prediction is implied.</p>
+          <p>Explore a what-if comparison or view a recorded scenario tree for a game.</p>
         </div>
       </div>
+      <ScenarioLab />
       <section className="panel max-sim-search">
+        <h2>Recorded game scenarios</h2>
+        <p>View the latest completed scenario tree stored for a game. No live feed or prediction is implied.</p>
         <form onSubmit={(event) => { event.preventDefault(); void load(gameId); }}>
           <label htmlFor="max-sim-game">Game ID</label>
           <input id="max-sim-game" value={gameId} maxLength={120} onChange={(event) => setGameId(event.target.value)} placeholder="Enter a game ID" />
