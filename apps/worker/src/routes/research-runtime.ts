@@ -4,6 +4,8 @@ import { CapabilityResolutionError, D1CapabilityRegistry, resolveCapability } fr
 import type { Env } from "../types.js";
 import { runResearchExecution, type ResearchExecution as Execution } from "../research-execution.js";
 import { processResearchStartup } from "../research-startup.js";
+import { hasResearchCatalog } from "../research-source-gateway.js";
+import { researchReaderDailyLimit } from "../research-reader-quota.js";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const fail = (code: string, message: string, status: number, retriable = false) => json({ code, message, error: message, correlationId: crypto.randomUUID(), retriable, ...(retriable ? { retryAfterSeconds: 5 } : {}) }, status);
@@ -203,7 +205,16 @@ export async function researchRuntimeApi(request: Request, env: Env, ctx: Execut
       const nextExecutionMode = configuredMode === "demonstration" || configuredMode === "research" ? configuredMode : null;
       const startBlocker = !executionEnabled ? "runtime_disabled" : !nextExecutionMode ? "invalid_mode"
         : nextExecutionMode === "research" && !env.RESEARCH_SOURCE ? "source_unconfigured" : null;
-      return json({ executionEnabled, executionMode, nextExecutionMode, startBlocker,
+      const sourceSetup = {
+        sourceAvailable: !!env.RESEARCH_SOURCE,
+        embeddedEnabled: env.RESEARCH_SOURCE_EMBEDDED_ENABLED === "true",
+        browserBinding: !!env.BROWSER,
+        readerBinding: !!env.WEB_DOMAIN_READER,
+        quotaBinding: !!env.RESEARCH_READER_QUOTA,
+        quotaConfigured: !!researchReaderDailyLimit(env.RESEARCH_READER_DAILY_LIMIT),
+        catalogValid: hasResearchCatalog(env),
+      };
+      return json({ executionEnabled, executionMode, nextExecutionMode, startBlocker, sourceSetup,
         startup, resolution: resolved, assignments: assignments.results.map(assignmentResponse), result: storedResult ? resultResponse(storedResult) : null, events: events.results });
     }
     if (complete && request.method === "POST") {

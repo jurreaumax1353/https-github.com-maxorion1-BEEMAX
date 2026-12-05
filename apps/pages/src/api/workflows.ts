@@ -24,6 +24,10 @@ export interface ResearchRuntimeDetail {
   executionMode?: string;
   nextExecutionMode?: "demonstration" | "research" | null;
   startBlocker?: "runtime_disabled" | "invalid_mode" | "source_unconfigured" | null;
+  sourceSetup?: {
+    sourceAvailable: boolean; embeddedEnabled: boolean; browserBinding: boolean;
+    readerBinding: boolean; quotaBinding: boolean; quotaConfigured: boolean; catalogValid: boolean;
+  };
   startup?: { id: string; status: string; stage: string; retry_count: number; next_attempt_at: string; failure_code: string | null } | null;
   resolution: { capability: string; icv_id: string; resolved_at: string } | null;
   assignments: Array<{ assignmentId: string; workflowId: string; icvId: string; status: string; assignedAt: string; retryCount?: number; failureReason?: string; nextRetryAt?: string }>;

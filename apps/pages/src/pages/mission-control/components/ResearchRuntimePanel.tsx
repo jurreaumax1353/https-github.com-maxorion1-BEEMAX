@@ -37,6 +37,18 @@ export function ResearchRuntimePanel({ workflow, reloadWorkflow }: { workflow: W
     <AsyncState {...runtime} retry={runtime.reload} />
     {data && <>
       <p>Capability: {data.resolution?.capability ?? "Not resolved"} · ICV: {data.resolution?.icv_id ?? "Not assigned"}</p>
+      {data.sourceSetup && <details><summary>Research source setup</summary>
+        <p>Configuration only: source approval, availability, network safety and costs still need verification. A separate source service can be used instead of the embedded reader.</p>
+        <ul>
+          <li>Research source: {data.sourceSetup.sourceAvailable ? "configured" : "not configured"}</li>
+          <li>Embedded reader: {data.sourceSetup.embeddedEnabled ? "enabled" : "disabled"}</li>
+          <li>Browser binding: {data.sourceSetup.browserBinding ? "present" : "missing"}</li>
+          <li>Page reader binding: {data.sourceSetup.readerBinding ? "present" : "missing"}</li>
+          <li>Quota binding: {data.sourceSetup.quotaBinding ? "present" : "missing"}</li>
+          <li>Daily reader limit: {data.sourceSetup.quotaConfigured ? "configured" : "zero or invalid"}</li>
+          <li>Source catalog format: {data.sourceSetup.catalogValid ? "valid" : "missing or invalid"}</li>
+        </ul>
+      </details>}
       {data.startup && <p>Startup: {data.startup.status} · {data.startup.stage}{data.startup.failure_code ? ` · ${data.startup.failure_code}` : ""}</p>}
       {data.assignments.length === 0 ? <p>No assignment yet.</p> : data.assignments.map((item) => <p key={item.assignmentId}>Assignment {item.assignmentId} · {item.icvId} · {item.status}{item.nextRetryAt ? ` · retry scheduled after ${item.nextRetryAt}` : ""}{item.failureReason ? ` · ${item.failureReason}` : ""}</p>)}
       {workflow.status === "queued" && (!data.executionEnabled || data.startBlocker === "runtime_disabled"

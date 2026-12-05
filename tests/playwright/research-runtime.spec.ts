@@ -12,6 +12,10 @@ test("BEEMAX completes a labelled research demonstration and Mission Control sho
   await expect(page.getByText(/max-sport · completed · 100%/)).toBeVisible();
   await expect(page.getByText(/research-icv · completed/)).toBeVisible();
   await expect(page.getByText("Demonstration result: no research was performed.")).toBeVisible();
+  await page.getByText("Research source setup", { exact: true }).click();
+  await expect(page.getByText("Embedded reader: disabled")).toBeVisible();
+  await expect(page.getByText("Daily reader limit: zero or invalid")).toBeVisible();
+  await expect(page.getByText(/source approval, availability, network safety and costs still need verification/)).toBeVisible();
   for (const event of ["workflow_created", "capability_resolved", "assignment_created", "assignment_accepted", "execution_started", "result_stored", "workflow_completed"])
     await expect(page.getByText(new RegExp(event))).toBeVisible();
 });

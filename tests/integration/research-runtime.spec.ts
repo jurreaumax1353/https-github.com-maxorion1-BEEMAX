@@ -1,6 +1,6 @@
 import { applyD1Migrations, createExecutionContext, createScheduledController, env, waitOnExecutionContext } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import worker from "../../apps/worker/src/index";
 import { claimPendingResearchExecution, heartbeatResearchExecution, recoverResearchExecutions, runResearchDemonstration, sweepExpiredResearchExecutions, type ResearchExecution } from "../../apps/worker/src/research-execution";
 import type { Env } from "../../apps/worker/src/types";
@@ -81,6 +81,33 @@ describe("supervised research demonstration", () => {
     expect(await read({ RESEARCH_EXECUTION_MODE: "research", RESEARCH_SOURCE: undefined })).toMatchObject({ nextExecutionMode: "research", startBlocker: "source_unconfigured" });
     const unavailableSource = { fetch: async () => new Response(null, { status: 503 }) } as unknown as Fetcher;
     expect(await read({ RESEARCH_EXECUTION_MODE: "research", RESEARCH_SOURCE: unavailableSource })).toMatchObject({ nextExecutionMode: "research", startBlocker: null });
+    expect(await bindings.DB.prepare("SELECT id FROM research_orchestration_jobs WHERE workflow_id=?").bind(workflowId).first()).toBeNull();
+  });
+  it("reports source setup without contacting a provider or starting work", async () => {
+    const workflowId = await workflow();
+    const path = `/api/runtime/workflows/${workflowId}`;
+    const fetchSource = vi.fn(async () => new Response(null, { status: 503 }));
+    const source = { fetch: fetchSource } as unknown as Fetcher;
+    const noSource = await call(path, "GET", undefined, "synthetic-test-token", crypto.randomUUID(), {
+      RESEARCH_SOURCE: undefined, RESEARCH_SOURCE_EMBEDDED_ENABLED: "false", BROWSER: undefined,
+      WEB_DOMAIN_READER: undefined, RESEARCH_READER_QUOTA: undefined, RESEARCH_READER_DAILY_LIMIT: "0",
+      RESEARCH_SOURCE_CATALOG: undefined, WEB_ALLOWED_DOMAINS: undefined,
+    });
+    expect(await noSource.json()).toMatchObject({ sourceSetup: {
+      sourceAvailable: false, embeddedEnabled: false, browserBinding: false, readerBinding: false,
+      quotaBinding: false, quotaConfigured: false, catalogValid: false,
+    } });
+    const configured = await call(path, "GET", undefined, "synthetic-test-token", crypto.randomUUID(), {
+      RESEARCH_SOURCE: source, RESEARCH_SOURCE_EMBEDDED_ENABLED: "true", BROWSER: {} as Env["BROWSER"],
+      WEB_DOMAIN_READER: {} as DurableObjectNamespace, RESEARCH_READER_QUOTA: {} as DurableObjectNamespace,
+      RESEARCH_READER_DAILY_LIMIT: "2", WEB_ALLOWED_DOMAINS: "agency.gov",
+      RESEARCH_SOURCE_CATALOG: JSON.stringify([{ url: "https://agency.gov/rules", title: "Rules", source: "Agency", publishedAt: new Date().toISOString(), keywords: ["regulations"] }]),
+    });
+    expect(await configured.json()).toMatchObject({ sourceSetup: {
+      sourceAvailable: true, embeddedEnabled: true, browserBinding: true, readerBinding: true,
+      quotaBinding: true, quotaConfigured: true, catalogValid: true,
+    } });
+    expect(fetchSource).not.toHaveBeenCalled();
     expect(await bindings.DB.prepare("SELECT id FROM research_orchestration_jobs WHERE workflow_id=?").bind(workflowId).first()).toBeNull();
   });
   it("stores cited source excerpts and leaves real research for Governor review", async () => {
