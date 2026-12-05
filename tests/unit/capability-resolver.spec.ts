@@ -16,4 +16,8 @@ describe("deterministic capability resolution", () => {
       await expect(resolveCapability(registry({ ...research, status }), "research")).rejects.toMatchObject({ code: "ICV_001" });
     await expect(resolveCapability(registry({ ...research, status: "archived" }), "research")).rejects.toMatchObject({ code: "ICV_003" });
   });
+  it("maps review only to an active review ICV", async () => {
+    expect(await resolveCapability(registry({ id: "review-icv", role: "review", status: "active" }), "review"))
+      .toEqual({ capability: "review", icvId: "review-icv" });
+  });
 });

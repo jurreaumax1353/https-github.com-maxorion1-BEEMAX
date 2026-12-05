@@ -11,6 +11,7 @@ import { BemaxRuntime } from "../bemax/runtime/engine.js";
 import type { LLMProvider } from "../bemax/providers/provider.js";
 import { providerConfig, routeProvider } from "../providers.js";
 import { searchWeb } from "../bemax/web/search.js";
+import exaSearch from "../exa-web-gateway.js";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -61,7 +62,12 @@ export async function handleBemaxChat(request: Request, env: Env): Promise<Respo
     const conversationRepository = new ConversationRepository(env.DB);
     const conversation = await conversationRepository.get(body.conversationId, identity.id);
     if (!conversation) return json({ error: "Conversation not found" }, 404);
-    const webSources = body.webSearch === true ? await searchWeb(env, body.message) : [];
+    // A configured private search service takes precedence. Exa can also run
+    // within the Portal Worker when explicitly enabled by the administrator.
+    const searchEnv = !env.BEEMAX_WEB_SEARCH && env.EXA_SEARCH_ENABLED === "true"
+      ? { ...env, BEEMAX_WEB_SEARCH: { fetch: (url: string, init: RequestInit) => exaSearch.fetch(new Request(url, init), env) } as unknown as Fetcher }
+      : env;
+    const webSources = body.webSearch === true ? await searchWeb(searchEnv, body.message) : [];
     const recentHistory = await conversationRepository.messages(conversation.id, identity.id, 6);
 
     const graph = new MemoryGraph(env.DB);

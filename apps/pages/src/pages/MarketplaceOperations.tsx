@@ -1,12 +1,27 @@
 import { Link } from "react-router-dom";
+import { useState } from "react";
 import { api } from "../api/client";
 import type { MarketplaceOperations as Data } from "../api/universe";
 import { useApi } from "../hooks/useApi";
 import { AsyncState } from "../components/AsyncState";
+import { BemaxHud } from "../components/bemax/BemaxHud";
+import { SellerReview } from "../components/SellerReview";
 const load = (signal?: AbortSignal) =>
   api<Data>("/api/marketplace/operations", { signal });
+
+const storefrontUrl = (() => {
+  try {
+    const url = new URL(import.meta.env.VITE_MARKETPLACE_URL ?? "https://market-place.maxjurrreau1350.workers.dev");
+    if (url.protocol === "https:" || (url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))) return url.href;
+  } catch { /* Invalid storefront configuration. */ }
+  return null;
+})();
+
 export default function MarketplaceOperations() {
   const state = useApi(load, 15000);
+  const [showBemax, setShowBemax] = useState(false);
+  const [openedBemax, setOpenedBemax] = useState(false);
+  const [showSubmissions, setShowSubmissions] = useState(false);
   return (
     <>
       <div className="page-heading">
@@ -19,8 +34,24 @@ export default function MarketplaceOperations() {
             Products, creators, purchases, libraries and download analytics.
           </p>
         </div>
-        <Link to="/portal/publishing">Publishing queue ↗</Link>
+        <div>
+          {storefrontUrl && <a href={storefrontUrl} target="_blank" rel="noopener noreferrer">Open Marketplace storefront ↗</a>}{" "}
+          <Link to="/portal/publishing">Publishing queue ↗</Link>
+        </div>
       </div>
+      <section className="panel" aria-label="BEEMAX in Marketplace">
+        <button type="button" aria-expanded={showBemax} aria-controls="marketplace-bemax" onClick={() => { setOpenedBemax(true); setShowBemax(!showBemax); }}>
+          {showBemax ? "Hide BEEMAX" : "Ask BEEMAX"}
+        </button>
+        <div id="marketplace-bemax" hidden={!showBemax}>
+          <p className="muted">BEEMAX does not automatically receive Marketplace data. Include any details you want it to consider.</p>
+          {openedBemax && <BemaxHud />}
+        </div>
+      </section>
+      <section className="panel">
+        <button type="button" aria-expanded={showSubmissions} onClick={() => setShowSubmissions(!showSubmissions)}>{showSubmissions ? "Hide seller submissions" : "Review seller submissions"}</button>
+        {showSubmissions && <SellerReview />}
+      </section>
       <AsyncState {...state} retry={state.reload} />
       {state.data && (
         <>

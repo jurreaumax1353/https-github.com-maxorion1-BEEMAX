@@ -3,8 +3,8 @@ openapi: 3.1.0
 info:
   title: Portal-OS API
   version: 1.0.0
-  description: Implemented workflow, security and administrative ICV registry APIs, the existing ICV host API,
-    and explicitly marked planned authentication, other ICV governance, assignment and Governor
+  description: Implemented staff sessions, workflow, security and administrative ICV registry APIs, the existing ICV host API,
+    research demonstration runtime, and explicitly marked planned other ICV governance and Governor
     APIs. Planned operations and permission labels are proposals, not implemented
     endpoints or grants.
 servers:
@@ -13,24 +13,60 @@ security:
 - bearerAuth: []
 tags:
 - name: Authentication
-  description: Planned session endpoints.
+  description: Staff JWT sessions and refresh rotation.
 - name: Workflows
   description: Workflow state and history.
 - name: ICVs
   description: Existing runtime and proposed administrative registry.
 - name: Assignments
-  description: Proposed assignment APIs.
+  description: Research demonstration assignments and planned additional APIs.
+- name: Runtime
+  description: Supervised research demonstration runtime.
+- name: Projects
+  description: Governed multi-ICV project workflows.
 - name: Security
   description: Security operations and audit.
 - name: Governor
   description: Governor views and proposed operations.
 paths:
+  /projects:
+    $ref: ./paths/projects.yaml#/projects
+  /projects/{projectId}:
+    $ref: ./paths/projects.yaml#/project
+  /projects/{projectId}/start:
+    $ref: ./paths/projects.yaml#/start
+  /projects/{projectId}/steps/{stepId}/retry:
+    $ref: ./paths/projects.yaml#/retry
+  /projects/{projectId}/steps/{stepId}/review:
+    $ref: ./paths/projects.yaml#/stepReview
+  /projects/{projectId}/cancel:
+    $ref: ./paths/projects.yaml#/cancel
+  /projects/{projectId}/review:
+    $ref: ./paths/projects.yaml#/projectReview
   /workflows:
     $ref: ./paths/workflows.yaml#/path_workflows
   /workflows/create:
     $ref: ./paths/workflows.yaml#/path_workflows_create
   /workflows/{workflowId}:
     $ref: ./paths/workflows.yaml#/path_workflows_workflowId
+  /workflows/{workflowId}/resolve:
+    $ref: ./paths/research-runtime.yaml#/resolve
+  /workflows/{workflowId}/complete:
+    $ref: ./paths/research-runtime.yaml#/complete
+  /runtime/workflows/{workflowId}:
+    $ref: ./paths/research-runtime.yaml#/detail
+  /runtime/workflows/{workflowId}/resolve:
+    $ref: ./paths/research-runtime.yaml#/resolveUnambiguous
+  /runtime/workflows/{workflowId}/complete:
+    $ref: ./paths/research-runtime.yaml#/completeUnambiguous
+  /runtime/workflows/{workflowId}/start:
+    $ref: ./paths/research-runtime.yaml#/start
+  /runtime/assignments/{assignmentId}/execute:
+    $ref: ./paths/research-runtime.yaml#/execute
+  /runtime/assignments/{assignmentId}/result:
+    $ref: ./paths/research-runtime.yaml#/submitResult
+  /results/{workflowId}:
+    $ref: ./paths/research-runtime.yaml#/result
   /workflows/history:
     $ref: ./paths/workflows.yaml#/path_workflows_history
   /workflows/history/{workflowId}:
@@ -134,9 +170,18 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      description: Current staff credentials are opaque bearer tokens; JWT sessions
-        are planned.
+      description: Staff JWT sessions and legacy configured opaque credentials are accepted. Production research execution requires a JWT session.
   parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: A client-generated key, scoped to the authenticated actor and operation. Reuse with different input is rejected.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 255
+        pattern: '^[!-~]+$'
     CursorParam:
       name: cursor
       in: query
@@ -159,6 +204,32 @@ components:
         maximum: 99999
         default: 25
   schemas:
+    ProjectSummary:
+      $ref: ./schemas/projects.yaml#/ProjectSummary
+    Project:
+      $ref: ./schemas/projects.yaml#/Project
+    ProjectPage:
+      $ref: ./schemas/projects.yaml#/ProjectPage
+    ProjectRequest:
+      $ref: ./schemas/projects.yaml#/ProjectRequest
+    ProjectCancelRequest:
+      $ref: ./schemas/projects.yaml#/ProjectCancelRequest
+    ProjectReviewRequest:
+      $ref: ./schemas/projects.yaml#/ProjectReviewRequest
+    RuntimeError:
+      $ref: ./schemas/research-runtime.yaml#/RuntimeError
+    ResolveWorkflowResponse:
+      $ref: ./schemas/research-runtime.yaml#/ResolveWorkflowResponse
+    AssignmentExecutionResponse:
+      $ref: ./schemas/research-runtime.yaml#/AssignmentExecutionResponse
+    WorkflowResult:
+      $ref: ./schemas/research-runtime.yaml#/WorkflowResult
+    SubmitResultRequest:
+      $ref: ./schemas/research-runtime.yaml#/SubmitResultRequest
+    ResearchReviewRequest:
+      $ref: ./schemas/research-runtime.yaml#/ResearchReviewRequest
+    ResearchRuntimeDetail:
+      $ref: ./schemas/research-runtime.yaml#/ResearchRuntimeDetail
     CreateICVRequest:
       $ref: ./schemas/icv.yaml#/CreateICVRequest
     RegistryCreateICV:
@@ -333,7 +404,7 @@ components:
     AssignmentRequestExample:
       value:
         workflowId: wf-123
-        icvId: sports-analytics-icv
+        icvId: research-icv
         reason: sportsbook market analysis
     AssignmentResponseExample:
       value:
@@ -341,7 +412,7 @@ components:
         status: assigned
         assignedAt: '2026-12-01T10:05:00Z'
         workflowId: wf-123
-        icvId: sports-analytics-icv
+        icvId: research-icv
     ForbiddenExample:
       value:
         code: AUTHZ_001

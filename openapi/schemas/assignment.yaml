@@ -33,6 +33,24 @@ Assignment:
     assignedAt:
       type: string
       format: date-time
+    retryCount:
+      type: integer
+      minimum: 0
+    failureReason:
+      type: string
+    startedAt:
+      type: string
+      format: date-time
+    completedAt:
+      type: string
+      format: date-time
+    nextRetryAt:
+      type: string
+      format: date-time
+    replayed:
+      type: boolean
+    idempotencyKey:
+      type: string
 AssignmentPage:
   type: object
   required:

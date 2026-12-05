@@ -1,0 +1,472 @@
+# coderabbit-ai-generated:v1
+start:
+  parameters:
+  - name: workflowId
+    in: path
+    required: true
+    schema: {type: string}
+  post:
+    tags: [Runtime]
+    summary: Queue durable startup for an existing research workflow
+    operationId: startResearchWorkflow
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-required-permissions: [workflow.execute]
+    x-contract-test:
+      path: /runtime/workflows/synthetic/start
+      status: 400
+      body: {}
+    parameters:
+    - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
+    responses:
+      '202':
+        description: Startup queued
+        content:
+          application/json:
+            schema: &startupResponse
+              type: object
+              required: [workflowId, status, executionMode, replayed, idempotencyKey]
+              properties:
+                workflowId: {type: string}
+                status: {type: string}
+                executionMode: {type: string, enum: [demonstration, research]}
+                replayed: {type: boolean}
+                idempotencyKey: {type: string}
+      '200':
+        description: Previous startup replayed
+        content:
+          application/json:
+            schema: *startupResponse
+      '400':
+        description: Invalid request or idempotency key
+        content: {application/json: {schema: {$ref: ../openapi.yaml#/components/schemas/RuntimeError}}}
+      '401':
+        description: Authentication required
+        content: {application/json: {schema: {$ref: ../openapi.yaml#/components/schemas/RuntimeError}}}
+      '403':
+        description: Governor access required
+        content: {application/json: {schema: {$ref: ../openapi.yaml#/components/schemas/RuntimeError}}}
+      '404':
+        description: Workflow not found
+        content: {application/json: {schema: {$ref: ../openapi.yaml#/components/schemas/RuntimeError}}}
+      '409':
+        description: State or idempotency conflict
+        content: {application/json: {schema: {$ref: ../openapi.yaml#/components/schemas/RuntimeError}}}
+      '503':
+        description: Runtime service unavailable
+        content: {application/json: {schema: {$ref: ../openapi.yaml#/components/schemas/RuntimeError}}}
+resolve:
+  parameters:
+  - name: workflowId
+    in: path
+    required: true
+    schema:
+      type: string
+  post:
+    tags:
+    - Runtime
+    summary: Resolve research capability
+    operationId: resolveResearchWorkflow
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-required-permissions:
+    - workflow.execute
+    x-contract-test:
+      path: /workflows/synthetic/resolve
+      status: 400
+      body: {}
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ResolveWorkflowResponse
+      '400': &id001
+        description: Invalid request or idempotency key
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '401': &id002
+        description: Authentication required
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '403': &id003
+        description: Governor access required
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '404': &id004
+        description: Resource not found
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '409': &id005
+        description: State or idempotency conflict
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '503': &id006
+        description: Runtime service unavailable
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/RuntimeError
+      '500':
+        description: Unexpected worker error
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+    description: For workflow IDs history, queue, cancel, archive or requeue, use
+      the /runtime/workflows variant to preserve existing workflow action routes.
+    parameters:
+    - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
+complete:
+  parameters:
+  - name: workflowId
+    in: path
+    required: true
+    schema:
+      type: string
+  post:
+    tags:
+    - Runtime
+    summary: Complete a reviewed research workflow
+    operationId: completeResearchWorkflow
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-required-permissions:
+    - workflow.execute
+    x-contract-test:
+      path: /workflows/synthetic/complete
+      status: 400
+      body: {}
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - workflowId
+              - status
+              properties:
+                workflowId:
+                  type: string
+                status:
+                  type: string
+                  enum:
+                  - completed
+                replayed:
+                  type: boolean
+                idempotencyKey:
+                  type: string
+      '400': *id001
+      '401': *id002
+      '403': *id003
+      '404': *id004
+      '409': *id005
+      '503': *id006
+      '500':
+        description: Unexpected worker error
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+    description: For workflow IDs history, queue, cancel, archive or requeue, use
+      the /runtime/workflows variant to preserve existing workflow action routes.
+    parameters:
+    - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../openapi.yaml#/components/schemas/ResearchReviewRequest
+          example:
+            reason: Reviewed demonstration output
+resolveUnambiguous:
+  parameters:
+  - name: workflowId
+    in: path
+    required: true
+    schema:
+      type: string
+  post:
+    tags:
+    - Runtime
+    summary: Resolve research capability
+    operationId: resolveResearchWorkflowRuntime
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-required-permissions:
+    - workflow.execute
+    x-contract-test:
+      path: /runtime/workflows/synthetic/resolve
+      status: 400
+      body: {}
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ResolveWorkflowResponse
+      '400': *id001
+      '401': *id002
+      '403': *id003
+      '404': *id004
+      '409': *id005
+      '503': *id006
+      '500':
+        description: Unexpected worker error
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+    parameters:
+    - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
+completeUnambiguous:
+  parameters:
+  - name: workflowId
+    in: path
+    required: true
+    schema:
+      type: string
+  post:
+    tags:
+    - Runtime
+    summary: Complete a reviewed research workflow
+    operationId: completeResearchWorkflowRuntime
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-required-permissions:
+    - workflow.execute
+    x-contract-test:
+      path: /runtime/workflows/synthetic/complete
+      status: 400
+      body: {}
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - workflowId
+              - status
+              properties:
+                workflowId:
+                  type: string
+                status:
+                  type: string
+                  enum:
+                  - completed
+                replayed:
+                  type: boolean
+                idempotencyKey:
+                  type: string
+      '400': *id001
+      '401': *id002
+      '403': *id003
+      '404': *id004
+      '409': *id005
+      '503': *id006
+      '500':
+        description: Unexpected worker error
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+    parameters:
+    - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../openapi.yaml#/components/schemas/ResearchReviewRequest
+          example:
+            reason: Reviewed demonstration output
+detail:
+  parameters:
+  - name: workflowId
+    in: path
+    required: true
+    schema:
+      type: string
+  get:
+    tags:
+    - Runtime
+    summary: Get research runtime details
+    operationId: getResearchRuntime
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-required-permissions:
+    - workflow.read
+    x-contract-test:
+      path: /runtime/workflows/synthetic
+      status: 404
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ResearchRuntimeDetail
+      '400': *id001
+      '401': *id002
+      '403': *id003
+      '404': *id004
+      '409': *id005
+      '503': *id006
+      '500':
+        description: Unexpected worker error
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+execute:
+  parameters:
+  - name: assignmentId
+    in: path
+    required: true
+    schema:
+      type: string
+  post:
+    tags:
+    - Runtime
+    summary: Start the research demonstration
+    operationId: executeResearchAssignment
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-required-permissions:
+    - workflow.execute
+    x-contract-test:
+      path: /runtime/assignments/synthetic/execute
+      status: 400
+      body: {}
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/AssignmentExecutionResponse
+      '400': *id001
+      '401': *id002
+      '403': *id003
+      '404': *id004
+      '409': *id005
+      '503': *id006
+      '500':
+        description: Unexpected worker error
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+    parameters:
+    - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
+submitResult:
+  parameters:
+  - name: assignmentId
+    in: path
+    required: true
+    schema:
+      type: string
+  post:
+    tags:
+    - Runtime
+    summary: Submit a result for review
+    operationId: submitResearchResult
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-required-permissions:
+    - workflow.execute
+    x-contract-test:
+      path: /runtime/assignments/synthetic/result
+      status: 400
+      body: {}
+    responses:
+      '201':
+        description: Success
+        content:
+          application/json:
+            schema: &id007
+              $ref: ../openapi.yaml#/components/schemas/WorkflowResult
+      '400': *id001
+      '401': *id002
+      '403': *id003
+      '404': *id004
+      '409': *id005
+      '503': *id006
+      '500':
+        description: Unexpected worker error
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '200':
+        description: Idempotent replay
+        content:
+          application/json:
+            schema: *id007
+    parameters:
+    - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../openapi.yaml#/components/schemas/SubmitResultRequest
+          example:
+            summary: Synthetic submitted result
+            payload:
+              findings: []
+result:
+  parameters:
+  - name: workflowId
+    in: path
+    required: true
+    schema:
+      type: string
+  get:
+    tags:
+    - Runtime
+    summary: Get a workflow result
+    operationId: getResearchResult
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-required-permissions:
+    - workflow.read
+    x-contract-test:
+      path: /results/synthetic
+      status: 404
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/WorkflowResult
+      '400': *id001
+      '401': *id002
+      '403': *id003
+      '404': *id004
+      '409': *id005
+      '503': *id006
+      '500':
+        description: Unexpected worker error
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError

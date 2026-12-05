@@ -51,6 +51,10 @@ AuthorizationError:
       type: string
       enum:
       - AUTH_001
+      - AUTH_002
+      - AUTH_003
+      - AUTH_004
+      - AUTHZ_001
       - AUTHZ_002
       - AUTHZ_003
     message:

@@ -1,0 +1,19 @@
+name = "portal-project-icv-executor"
+main = "apps/worker/src/project-icv-gateway.ts"
+compatibility_date = "2026-10-26"
+workers_dev = false
+preview_urls = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "portal-os1-production1-db"
+database_id = "485a8af4-9c9e-40ef-b6e5-1bafd21c328d"
+migrations_dir = "apps/worker/d1/migrations"
+
+[vars]
+ENV = "production"
+ENVIRONMENT = "production"
+BEEMAX_REASONING_PROVIDER = "workers-ai"
+BEEMAX_REASONING_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
+BEEMAX_DAILY_FREE_NEURON_LIMIT = "9000"
+BEEMAX_MAX_BILLED_USD = "0.00"

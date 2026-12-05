@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { parseIntent } from "../../bemax/routing/intent-parser";
 import { PortalRegistry } from "../../bemax/routing/registry";
-import { researchWorkflowCommand } from "../../bemax/routing/research-command";
+import { projectCommand } from "../../bemax/routing/project-command";
+import { researchExecutionCommand, researchWorkflowCommand } from "../../bemax/routing/research-command";
 
 describe("BEEMAX intent routing", () => {
   it.each(["Forecast Revenue", "Future Marketplace Growth", "Run Projection", "Simulate scenario"])('%s becomes a MAX-SIM intent', (query) => {
@@ -49,6 +50,13 @@ it("recognises only explicit research workflow creation requests", () => {
   expect(researchWorkflowCommand("Research sportsbook regulations in New York")).toBeNull();
 });
 
+it("recognises direct research requests without treating negation as an action", () => {
+  expect(researchExecutionCommand('BEEMAX: "Research sportsbook regulations in New York."')).toBe("Research sportsbook regulations in New York.");
+  expect(researchExecutionCommand("Research sportsbook regulations in New York")).toBe("Research sportsbook regulations in New York");
+  expect(researchExecutionCommand("Do not research sportsbook regulations")).toBeNull();
+  expect(researchExecutionCommand("What is research?")).toBeNull();
+});
+
 it.each([
   ["Open Mission Control", "mission-control", "/portal/mission-control"],
   ["Show Security Center", "security-center", "/governor/security"],
@@ -57,4 +65,12 @@ it.each([
 ] as const)("routes %s to the requested workspace", (query, target, path) => {
   expect(parseIntent(query)).toMatchObject({ type: "navigate", target });
   expect(PortalRegistry[target].path).toBe(path);
+});
+
+
+it("requires an explicit domain project command",()=>{
+  expect(projectCommand('Create MAX-GAMES project: Project Atlas')).toEqual({name:"Project Atlas",module:"max-games"});
+  expect(projectCommand('Create a MAX-SPORTS project: "Research regulations"')).toEqual({name:"Research regulations",module:"max-sport"});
+  expect(projectCommand('Do not create MAX-GAMES project: Atlas')).toBeNull();
+  expect(projectCommand('Create a project: Atlas')).toBeNull();
 });

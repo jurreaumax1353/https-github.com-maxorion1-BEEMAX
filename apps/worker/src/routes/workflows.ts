@@ -1,5 +1,5 @@
 import type { Env } from "../types.js";
-import { staffIdentity } from "../access.js";
+import { sha256, staffIdentity } from "../access.js";
 import { getSecuritySummary } from "../security-audit.js";
 import { readObject } from "../customer-auth.js";
 import { WorkflowEngine } from "../../../../runtime/workflow-engine/workflow-engine.js";
@@ -8,11 +8,12 @@ import { D1WorkflowStore } from "../../../../services/workflow-history/repositor
 import { getWorkflowEvents, listWorkflowHistory, listWorkflows } from "../../../../services/workflow-history/workflow-history.js";
 import { hasWorkflowPermission, type WorkflowPermission } from "../../../../services/workflow-history/permissions.js";
 import report from "../../../../registries/workflows/report-generation.json";
+import { processResearchStartup } from "../research-startup.js";
 
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
 const validId = (id: string) => /^[A-Za-z0-9_-]{1,120}$/.test(id);
 
-export async function workflowsApi(request: Request, env: Env): Promise<Response | null> {
+export async function workflowsApi(request: Request, env: Env, ctx: ExecutionContext): Promise<Response | null> {
   const url = new URL(request.url);
   const path = url.pathname;
   if (!/^\/api\/workflows(?:\/|$)/.test(path)) return null;
@@ -64,16 +65,60 @@ export async function workflowsApi(request: Request, env: Env): Promise<Response
       try { body = await readObject(request); } catch { return json({ error: "Invalid request" }, 400); }
       const research = body.type === "research" && body.workflow === undefined;
       if (typeof body.name !== "string" || !body.name.trim() || body.name.length > 160 || body.module !== "max-sport" ||
-          (body.type === "research" && body.workflow !== undefined) || (!research && body.workflow !== report.id))
+          (body.type === "research" && body.workflow !== undefined) || (!research && body.workflow !== report.id) ||
+          (body.autoExecute !== undefined && (typeof body.autoExecute !== "boolean" || !research)))
         return json({ error: "A name, supported module and workflow are required" }, 400);
+      const autoExecute = body.autoExecute === true;
+      const production = env.ENV?.toLowerCase() === "production" || env.ENVIRONMENT?.toLowerCase() === "production";
+      const executionMode = env.RESEARCH_EXECUTION_MODE ?? "demonstration";
+      if (autoExecute && production && (env.RESEARCH_RUNTIME_ENABLED !== "true" || !identity.sessionId))
+        return json({ error: "Research execution is not enabled for this session" }, 503);
+      if (autoExecute && executionMode !== "demonstration" && executionMode !== "research")
+        return json({ error: "Invalid research execution configuration" }, 503);
+      if (autoExecute && executionMode === "research" && !env.RESEARCH_SOURCE)
+        return json({ error: "Research source service is not configured" }, 503);
+      const requestId = request.headers.get("Idempotency-Key");
+      if (((path === "/api/workflows" || autoExecute) && requestId === null) || (requestId !== null && !/^[\x21-\x7e]{8,255}$/.test(requestId)))
+        return json({ error: "Invalid idempotency key" }, 400);
+      const requestHash = requestId ? await sha256(JSON.stringify(body)) : undefined;
+      const replay = async (): Promise<Response | null> => {
+        if (!requestId) return null;
+        const existing = await env.DB.prepare("SELECT workflow_id,request_hash FROM workflows WHERE created_by=? AND request_id=?")
+          .bind(identity.id, requestId).first<{ workflow_id: string; request_hash: string }>();
+        if (!existing) return null;
+        if (existing.request_hash !== requestHash) return json({ error: "Idempotency key was used for a different request" }, 409);
+        const result = await engine.get(existing.workflow_id);
+        const job = autoExecute ? await env.DB.prepare("SELECT execution_mode FROM research_orchestration_jobs WHERE workflow_id=? AND actor=? AND request_key=?")
+          .bind(existing.workflow_id, identity.id, requestId).first<{ execution_mode: string }>() : null;
+        return result ? Response.json({ ...result, ...(job ? { executionMode: job.execution_mode } : {}), replayed: true, idempotencyKey: requestId }, { status: 200, headers: { "Cache-Control": "no-store", "Idempotency-Replayed": "true" } }) : null;
+      };
+      const previous = await replay();
+      if (previous) {
+        if (autoExecute) {
+          const existing = await previous.clone().json() as { workflowId: string };
+          const job = await env.DB.prepare("SELECT id FROM research_orchestration_jobs WHERE workflow_id=? AND actor=? AND request_key=?").bind(existing.workflowId, identity.id, requestId).first<{ id: string }>();
+          if (job) ctx.waitUntil(processResearchStartup(env, job.id).catch(() => console.error("Research startup recovery is pending")));
+        }
+        return previous;
+      }
       const now = new Date().toISOString();
       const workflow: Workflow = { workflowId: crypto.randomUUID(), name: body.name.trim(), module: "max-sport", status: "draft", progress: 0,
         ...(research ? { type: "research" as const } : {}),
         assignedIcvs: research ? [] : [...report.sequence], steps: research ? [] : report.sequence.map((id) => ({ id, name: id, assignedIcv: id, status: "pending" })),
         createdAt: now, createdBy: identity.id, correlationId: crypto.randomUUID() };
-      if (research) return json(await store.createQueuedResearch(workflow), 201);
-      await engine.register(workflow);
-      return json(workflow, 201);
+      if (research) {
+        try { const created = await store.createQueuedResearch(workflow, requestId ?? undefined, requestHash,
+            autoExecute ? { sessionId: identity.sessionId, mode: executionMode as "demonstration" | "research" } : undefined);
+          if (autoExecute) {
+            const job = await env.DB.prepare("SELECT id FROM research_orchestration_jobs WHERE workflow_id=? AND actor=? AND request_key=?").bind(created.workflowId, identity.id, requestId).first<{ id: string }>();
+            if (job) ctx.waitUntil(processResearchStartup(env, job.id).catch(() => console.error("Research startup recovery is pending")));
+          }
+          return json(requestId ? { ...created, ...(autoExecute ? { executionMode } : {}), replayed: false, idempotencyKey: requestId } : created, 201); }
+        catch (cause) { const concurrent = await replay(); if (concurrent) return concurrent; throw cause; }
+      }
+      try { await new WorkflowEngine(new D1WorkflowStore(env.DB, identity.id, undefined, requestId ?? undefined, requestHash)).register(workflow); }
+      catch (cause) { const concurrent = await replay(); if (concurrent) return concurrent; throw cause; }
+      return json(requestId ? { ...workflow, replayed: false, idempotencyKey: requestId } : workflow, 201);
     }
     const history = path.match(/^\/api\/workflows\/history\/([^/]+)$/);
     if (history && request.method === "GET") {

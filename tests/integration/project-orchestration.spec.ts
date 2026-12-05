@@ -1,0 +1,360 @@
+import { applyD1Migrations, createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
+import type { D1Migration } from "@cloudflare/vitest-plugin";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import worker from "../../apps/worker/src/index";
+import { processProject } from "../../apps/worker/src/project-orchestration";
+import sourceGateway, { WebDomainReader } from "../../apps/worker/src/research-source-gateway";
+import type { Env } from "../../apps/worker/src/types";
+import { signStaffJwt } from "../../apps/worker/src/staff-jwt";
+
+const bindings = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[] };
+const source = { fetch: async () => {
+  const now = new Date().toISOString();
+  return Response.json({ results: [{ title:"Synthetic regulation",source:"Example agency",url:"https://example.gov/regulation",pageStatus:"read",pageText:"Synthetic source text.",publishedAt:now,accessedAt:now }] });
+} } as unknown as Fetcher;
+let executionCount = 0;
+const executor = { fetch: async (_url: string, init: RequestInit) => {
+  executionCount++;
+  const body = JSON.parse(init.body as string) as Record<string, unknown>;
+  expect((init.headers as Record<string,string>)["Idempotency-Key"]).toBe(body.stepId);
+  expect(body.reviewedInputs).toEqual(expect.arrayContaining([expect.objectContaining({ stepKey:"research" })]));
+  return Response.json({ projectId:body.projectId,stepId:body.stepId,assignmentId:body.assignmentId,icvId:body.icvId,summary:"Synthetic analysis",payload:{ text:"Analysis for testing" } });
+} } as unknown as Fetcher;
+const runtime = { ...bindings, ENV:"test", ENVIRONMENT:"test",RESEARCH_SOURCE:source,PROJECT_ICV_EXECUTOR:executor };
+beforeAll(async () => {
+  await applyD1Migrations(bindings.DB,bindings.TEST_MIGRATIONS);
+  const now = new Date().toISOString();
+  for (const [id,role] of [["research-icv","research"],["analysis-icv","analysis"],["writer-icv","writing"],["review-icv","review"]]) {
+    await bindings.DB.prepare("INSERT INTO icv_registry(id,name,role,domain,status,supervisor,updated_by,created_at,updated_at) VALUES(?,?,?,'global','inactive','governor','governor',?,?)").bind(id,id,role,now,now).run();
+    await bindings.DB.prepare("UPDATE icv_registry SET status='active' WHERE id=?").bind(id).run();
+  }
+});
+async function call(path:string, body?:unknown, key=crypto.randomUUID(), selected=runtime, token="synthetic-test-token") {
+  const ctx=createExecutionContext();
+  const response=await worker.fetch(new Request(`https://portal.test${path}`,body === undefined ? {headers:{Authorization:`Bearer ${token}`}} : {
+    method:"POST",headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json","Idempotency-Key":key},body:JSON.stringify(body)
+  }),selected,ctx);
+  await waitOnExecutionContext(ctx);
+  return response;
+}
+const plan = { name:"Synthetic multi-ICV project",module:"max-sport",steps:[
+  { key:"research",name:"Synthetic research",capability:"research",dependsOn:[] },
+  { key:"analysis",name:"Analyze reviewed research",capability:"analysis",dependsOn:["research"] },
+] };
+type View = { id:string;status:string;steps:{id:string;stepKey:string;status:string;workflowId:string;assignmentId:string;resultId:string|null}[];events:{eventType:string}[];replayed:boolean };
+async function createProject():Promise<View> { const response=await call("/api/projects",plan); expect(response.status).toBe(201);return response.json() as Promise<View>; }
+async function view(id:string):Promise<View> { return (await call(`/api/projects/${id}`)).json() as Promise<View>; }
+
+describe("project orchestration", () => {
+  it("runs two ICVs in dependency order, requires reviews and retains workflow lineage", async () => {
+    const project=await createProject();
+    const started=await call(`/api/projects/${project.id}/start`,{});
+    expect(started.status).toBe(202);
+    let current=await view(project.id);
+    const research=current.steps.find((s)=>s.stepKey === "research")!, analysis=current.steps.find((s)=>s.stepKey === "analysis")!;
+    expect(research.status).toBe("review"); expect(analysis.status).toBe("pending"); expect(executionCount).toBe(0);
+    expect(await bindings.DB.prepare("SELECT status FROM workflows WHERE workflow_id=?").bind(research.workflowId).first()).toEqual({status:"review"});
+    const review=await call(`/api/projects/${project.id}/steps/${research.id}/review`,{reason:"Synthetic source reviewed"}); expect(review.status).toBe(200);
+    current=await view(project.id);
+    expect(current.steps.find((s)=>s.stepKey === "analysis")?.status).toBe("review");
+    const analysisStep=current.steps.find((s)=>s.stepKey === "analysis")!;
+    expect(analysisStep.resultId).toBeTruthy(); expect(executionCount).toBe(1);
+    expect((await call(`/api/projects/${project.id}/steps/${analysisStep.id}/review`,{reason:"Synthetic analysis reviewed"})).status).toBe(200);
+    expect((await view(project.id)).status).toBe("review");
+    expect((await call(`/api/projects/${project.id}/review`,{reason:"Synthetic project reviewed"})).status).toBe(200);
+    current=await view(project.id);
+    expect(current.status).toBe("completed");
+    expect(current.events.map((e)=>e.eventType)).toEqual(expect.arrayContaining(["project_created","step_started","result_stored","review_recorded","project_completed"]));
+    expect(await bindings.DB.prepare("SELECT status FROM icv_assignments WHERE id=?").bind(analysisStep.assignmentId).first()).toEqual({status:"completed"});
+    expect((await bindings.DB.prepare("SELECT COUNT(*) AS n FROM workflow_history WHERE workflow_id=?").bind(analysisStep.workflowId).first<{n:number}>())?.n).toBeGreaterThan(2);
+  });
+  it("replays the same plan without duplicating project workflows",async()=>{
+    const key=crypto.randomUUID(), first=await call("/api/projects",plan,key), second=await call("/api/projects",plan,key);
+    expect(first.status).toBe(201);expect(second.status).toBe(200);
+    const a=await first.json() as View,b=await second.json() as View; expect(b.id).toBe(a.id);expect(b.replayed).toBe(true);
+    expect((await call("/api/projects",{...plan,name:"Different"},key)).status).toBe(409);
+    expect(await bindings.DB.prepare("SELECT COUNT(*) AS n FROM orchestration_steps WHERE project_id=?").bind(a.id).first()).toEqual({n:2});
+  });
+  it("does not start without an executor or Governor authorization",async()=>{
+    const project=await createProject();
+    expect((await call(`/api/projects/${project.id}/start`,{},crypto.randomUUID(),{...runtime,PROJECT_ICV_EXECUTOR:undefined})).status).toBe(503);
+    expect((await call(`/api/projects/${project.id}/start`,{},crypto.randomUUID(),runtime,"synthetic-operator-token")).status).toBe(403);
+    expect((await view(project.id)).status).toBe("queued");
+  });
+  it("allows only one concurrent claim",async()=>{
+    const project=await createProject();
+    const now=new Date().toISOString();
+    await bindings.DB.prepare("UPDATE orchestration_projects SET status='running',updated_at=? WHERE id=?").bind(now,project.id).run();
+    await Promise.all([processProject(runtime,project.id),processProject(runtime,project.id)]);
+    const current=await view(project.id), research=current.steps.find((s)=>s.stepKey === "research")!;
+    expect(research.status).toBe("review");
+    expect(await bindings.DB.prepare("SELECT COUNT(*) AS n FROM orchestration_results WHERE step_id=?").bind(research.id).first()).toEqual({n:1});
+    expect(await bindings.DB.prepare("SELECT COUNT(*) AS n FROM icv_assignments WHERE workflow_id=?").bind(research.workflowId).first()).toEqual({n:1});
+  });
+});
+
+describe("project recovery and fencing", () => {
+  const single = { name:"Synthetic analysis project",module:"max-sport",steps:[{key:"analysis",name:"Analyze input",capability:"analysis",dependsOn:[]}] };
+  async function running() {
+    const response=await call("/api/projects",single);expect(response.status).toBe(201);
+    const project=await response.json() as View;
+    await bindings.DB.prepare("UPDATE orchestration_projects SET status='running',updated_at=? WHERE id=?").bind(new Date().toISOString(),project.id).run();
+    return project;
+  }
+  it("retries transient failures with the same operation key",async()=>{
+    const project=await running(), calls:string[]=[];
+    const adapter={fetch:async (_url:string,init:RequestInit)=>{
+      const body=JSON.parse(init.body as string); calls.push((init.headers as Record<string,string>)["Idempotency-Key"]!);
+      return calls.length===1 ? new Response("temporary",{status:503}) : Response.json({projectId:body.projectId,stepId:body.stepId,assignmentId:body.assignmentId,icvId:body.icvId,summary:"Recovered",payload:{value:1}});
+    }} as unknown as Fetcher;
+    const configured={...runtime,PROJECT_ICV_EXECUTOR:adapter};
+    await processProject(configured,project.id);
+    let current=await view(project.id);expect(current.steps[0]?.status).toBe("pending");
+    await bindings.DB.prepare("UPDATE orchestration_steps SET next_attempt_at='2000-01-01T00:00:00.000Z' WHERE project_id=?").bind(project.id).run();
+    await processProject(configured,project.id);current=await view(project.id);
+    expect(current.steps[0]?.status).toBe("review");expect(calls).toEqual([current.steps[0]!.id,current.steps[0]!.id]);
+    expect(current.events.map((event)=>event.eventType)).toContain("step_retry_scheduled");
+  });
+  it("rejects the stale result after an expired lease is reclaimed",async()=>{
+    const project=await running();
+    let unblock!:()=>void, started!:()=>void;
+    const wait=new Promise<void>((resolve)=>{unblock=resolve;});
+    const entered=new Promise<void>((resolve)=>{started=resolve;});
+    let calls=0;
+    const adapter={fetch:async (_url:string,init:RequestInit)=>{
+      const body=JSON.parse(init.body as string), attempt=++calls;
+      if (attempt===1) {started();await wait;}
+      return Response.json({projectId:body.projectId,stepId:body.stepId,assignmentId:body.assignmentId,icvId:body.icvId,summary:`Attempt ${attempt}`,payload:{attempt}});
+    }} as unknown as Fetcher;
+    const configured={...runtime,PROJECT_ICV_EXECUTOR:adapter};
+    const stale=processProject(configured,project.id);await entered;
+    await bindings.DB.prepare("UPDATE orchestration_steps SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE project_id=?").bind(project.id).run();
+    await processProject(configured,project.id);unblock();await stale;
+    const current=await view(project.id);expect(current.steps[0]?.status).toBe("review");
+    expect(await bindings.DB.prepare("SELECT summary FROM orchestration_results WHERE step_id=?").bind(current.steps[0]!.id).first()).toEqual({summary:"Attempt 2"});
+    expect(current.events.map((event)=>event.eventType)).toContain("step_reclaimed");
+  });
+  it("fails a project when an ICV is suspended before its step is claimed",async()=>{
+    const project=await running();
+    await bindings.DB.prepare("UPDATE icv_registry SET status='suspended' WHERE id='analysis-icv'").run();
+    try { await processProject(runtime,project.id); expect((await view(project.id)).status).toBe("failed"); }
+    finally { await bindings.DB.prepare("UPDATE icv_registry SET status='active' WHERE id='analysis-icv'").run(); }
+  });
+  it("pauses a production project when the originating authorization is unavailable",async()=>{
+    const project=await running();
+    await processProject({...runtime,ENV:"production",ENVIRONMENT:"production",PROJECT_ORCHESTRATION_ENABLED:"true"},project.id);
+    expect((await view(project.id)).status).toBe("paused");
+    expect(await bindings.DB.prepare("SELECT COUNT(*) AS n FROM orchestration_results WHERE step_id=?").bind(project.steps[0]!.id).first()).toEqual({n:0});
+  });
+});
+
+it("waits for the actual reader's crawl delay before retrying a research project",async()=>{
+  let now=Date.now();
+  const clock=vi.spyOn(Date,"now").mockImplementation(()=>now);
+  const storage=new Map<string,unknown>();
+  const state={storage:{get:async(key:string)=>storage.get(key),put:async(key:string,value:unknown)=>{storage.set(key,value);}},
+    blockConcurrencyWhile:async<T>(fn:()=>Promise<T>)=>fn()} as unknown as DurableObjectState;
+  const browser=vi.fn(async()=>Response.json({success:true,result:"Synthetic regulator excerpt for review."}));
+  const reader=new WebDomainReader(state,{WEB_ALLOWED_DOMAINS:"agency.gov",BROWSER:{quickAction:browser} as unknown as Pick<BrowserRun,"quickAction">});
+  const namespace={idFromName:(name:string)=>name,get:()=>({fetch:(url:string,init:RequestInit)=>reader.fetch(new Request(url,init))})} as unknown as DurableObjectNamespace;
+  const sourceEnv={WEB_DOMAIN_READER:namespace,WEB_ALLOWED_DOMAINS:"agency.gov",RESEARCH_SOURCE_CATALOG:JSON.stringify([{url:"https://agency.gov/rules",title:"Synthetic regulations",source:"Synthetic agency",publishedAt:new Date(now-1000).toISOString(),keywords:["synthetic","regulations"]}])};
+  const source={fetch:(url:string,init:RequestInit)=>sourceGateway.fetch(new Request(url,init),sourceEnv)} as unknown as Fetcher;
+  const configured={...runtime,RESEARCH_SOURCE:source};
+  vi.stubGlobal("fetch",vi.fn(async(url:string)=>{
+    expect(url).toBe("https://agency.gov/robots.txt");
+    return new Response("User-agent: MAXInternet\nCrawl-delay: 30\n");
+  }));
+  try {
+    const input={name:"Synthetic project",module:"max-sport",steps:[{key:"research",name:"Research synthetic regulations",capability:"research",dependsOn:[]}]};
+    const created=await call("/api/projects",input,crypto.randomUUID(),configured);expect(created.status).toBe(201);
+    const project=await created.json() as View;
+    const started=Date.now();
+    expect((await call(`/api/projects/${project.id}/start`,{},crypto.randomUUID(),configured)).status).toBe(202);
+    const pending=await bindings.DB.prepare("SELECT status,attempts,next_attempt_at FROM orchestration_steps WHERE project_id=?").bind(project.id).first<{status:string;attempts:number;next_attempt_at:string}>();
+    expect(pending).toMatchObject({status:"pending",attempts:1});
+    expect(Date.parse(pending!.next_attempt_at)).toBeGreaterThanOrEqual(started+30_000);
+    await processProject(configured,project.id);expect(browser).not.toHaveBeenCalled();
+    now+=30_001;
+    await bindings.DB.prepare("UPDATE orchestration_steps SET next_attempt_at='2000-01-01T00:00:00.000Z' WHERE project_id=?").bind(project.id).run();
+    await processProject(configured,project.id);
+    const current=await view(project.id);
+    expect(current.steps[0]?.status).toBe("review");
+    expect(browser).toHaveBeenCalledOnce();
+    expect(await bindings.DB.prepare("SELECT summary FROM orchestration_results WHERE step_id=?").bind(current.steps[0]!.id).first()).toEqual({summary:"Source excerpts collected for review."});
+  } finally {vi.unstubAllGlobals();clock.mockRestore();}
+});
+
+describe("project controls", () => {
+  it("replays concurrent start requests and creates one execution",async()=>{
+    const project=await createProject(),key=crypto.randomUUID();
+    const responses=await Promise.all([call(`/api/projects/${project.id}/start`,{},key),call(`/api/projects/${project.id}/start`,{},key)]);
+    expect(responses.map((r)=>r.status).sort()).toEqual([200,202]);
+    expect(await bindings.DB.prepare("SELECT COUNT(*) AS n FROM orchestration_starts WHERE project_id=?").bind(project.id).first()).toEqual({n:1});
+    expect(await bindings.DB.prepare("SELECT COUNT(*) AS n FROM orchestration_results r JOIN orchestration_steps s ON s.id=r.step_id WHERE s.project_id=?").bind(project.id).first()).toEqual({n:1});
+  });
+  it("rejects reviews before a result and replays an approved review",async()=>{
+    const project=await createProject(),step=project.steps.find((s)=>s.stepKey==='research')!;
+    expect((await call(`/api/projects/${project.id}/steps/${step.id}/review`,{reason:"Premature"})).status).toBe(409);
+    await call(`/api/projects/${project.id}/start`,{});
+    const key=crypto.randomUUID(),body={reason:"Checked source"};
+    expect((await call(`/api/projects/${project.id}/steps/${step.id}/review`,body,key)).status).toBe(200);
+    const replay=await call(`/api/projects/${project.id}/steps/${step.id}/review`,body,key);
+    expect((await replay.json() as View).replayed).toBe(true);
+    expect((await call(`/api/projects/${project.id}/steps/${step.id}/review`,{reason:"Different"},key)).status).toBe(409);
+    expect(await bindings.DB.prepare("SELECT COUNT(*) AS n FROM orchestration_reviews WHERE step_id=?").bind(step.id).first()).toEqual({n:1});
+  });
+  it("resumes a paused project with a fresh Governor session",async()=>{
+    const project=await createProject(),now=Date.now(),sessionId=crypto.randomUUID();
+    await bindings.DB.prepare("UPDATE orchestration_projects SET status='paused' WHERE id=?").bind(project.id).run();
+    await bindings.DB.prepare("INSERT INTO staff_sessions(id,user_id,role,created_at,expires_at) VALUES(?,?,'Governor',?,?)").bind(sessionId,"governor",now,now+60000).run();
+    const production={...runtime,ENV:"production",ENVIRONMENT:"production",PROJECT_ORCHESTRATION_ENABLED:"true",STAFF_JWT_SECRET:"synthetic-only-signing-key-at-least-32-characters"};
+    const token=await signStaffJwt(production,{userId:"governor",role:"Governor",sessionId,tokenId:crypto.randomUUID()});
+    expect((await call(`/api/projects/${project.id}/start`,{},crypto.randomUUID(),production,token)).status).toBe(202);
+    expect((await view(project.id)).steps.find((s)=>s.stepKey==='research')?.status).toBe("review");
+  });
+});
+
+describe("project authorization changes during execution",()=>{
+  it("does not let a revoked owner's late response pause or overwrite a resumed session",async()=>{
+    const input={ name:"Authorization fencing",module:"max-sport",steps:[{key:"analysis",name:"Analyze input",capability:"analysis",dependsOn:[]}] };
+    const created=await call("/api/projects",input);const project=await created.json() as View;
+    const now=Date.now(), firstSession=crypto.randomUUID(), nextSession=crypto.randomUUID();
+    for (const session of [firstSession,nextSession]) await bindings.DB.prepare("INSERT INTO staff_sessions(id,user_id,role,created_at,expires_at) VALUES(?,?,'Governor',?,?)").bind(session,"governor",now,now+60000).run();
+    await bindings.DB.prepare("UPDATE orchestration_projects SET status='running',session_id=? WHERE id=?").bind(firstSession,project.id).run();
+    let unblock!:()=>void, entered!:()=>void, calls=0;
+    const waiting=new Promise<void>((resolve)=>{unblock=resolve;}), started=new Promise<void>((resolve)=>{entered=resolve;});
+    const adapter={fetch:async (_url:string,init:RequestInit)=>{const body=JSON.parse(init.body as string),attempt=++calls;
+      if (attempt===1) {entered();await waiting;}
+      return Response.json({projectId:body.projectId,stepId:body.stepId,assignmentId:body.assignmentId,icvId:body.icvId,summary:`Session ${attempt}`,payload:{attempt}});
+    }} as unknown as Fetcher;
+    const production={...runtime,ENV:"production",ENVIRONMENT:"production",PROJECT_ORCHESTRATION_ENABLED:"true",STAFF_JWT_SECRET:"synthetic-only-signing-key-at-least-32-characters",PROJECT_ICV_EXECUTOR:adapter};
+    const stale=processProject(production,project.id);await started;
+    await bindings.DB.prepare("UPDATE staff_sessions SET revoked_at=? WHERE id=?").bind(Date.now(),firstSession).run();
+    await processProject(production,project.id);
+    expect((await view(project.id)).status).toBe("paused");
+    const token=await signStaffJwt(production,{userId:"governor",role:"Governor",sessionId:nextSession,tokenId:crypto.randomUUID()});
+    expect((await call(`/api/projects/${project.id}/start`,{},crypto.randomUUID(),production,token)).status).toBe(202);
+    unblock();await stale;
+    const current=await view(project.id);expect(current.status).toBe("running");expect(current.steps[0]?.status).toBe("review");
+    expect(await bindings.DB.prepare("SELECT summary FROM orchestration_results WHERE step_id=?").bind(current.steps[0]!.id).first()).toEqual({summary:"Session 2"});
+  });
+  it("does not overwrite a child workflow cancelled during execution",async()=>{
+    const input={ name:"Cancellation fencing",module:"max-sport",steps:[{key:"analysis",name:"Analyze input",capability:"analysis",dependsOn:[]}] };
+    const created=await call("/api/projects",input);const project=await created.json() as View;
+    await bindings.DB.prepare("UPDATE orchestration_projects SET status='running' WHERE id=?").bind(project.id).run();
+    let unblock!:()=>void, entered!:()=>void;
+    const waiting=new Promise<void>((resolve)=>{unblock=resolve;}), started=new Promise<void>((resolve)=>{entered=resolve;});
+    const adapter={fetch:async (_url:string,init:RequestInit)=>{const body=JSON.parse(init.body as string);entered();await waiting;
+      return Response.json({projectId:body.projectId,stepId:body.stepId,assignmentId:body.assignmentId,icvId:body.icvId,summary:"Late result",payload:{value:1}});
+    }} as unknown as Fetcher;
+    const run=processProject({...runtime,PROJECT_ICV_EXECUTOR:adapter},project.id);await started;
+    const workflow=project.steps[0]!.workflowId;
+    await bindings.DB.prepare("UPDATE workflows SET status='cancelled',revision=revision+1,payload=json_set(payload,'$.status','cancelled') WHERE workflow_id=?").bind(workflow).run();
+    unblock();await run;
+    expect(await bindings.DB.prepare("SELECT status FROM workflows WHERE workflow_id=?").bind(workflow).first()).toEqual({status:"cancelled"});
+    expect((await view(project.id)).status).toBe("failed");
+  });
+});
+
+describe("project review rejection",()=>{
+  it("records rejection and prevents dependent execution",async()=>{
+    const project=await createProject();await call(`/api/projects/${project.id}/start`,{});
+    const step=(await view(project.id)).steps.find((item)=>item.stepKey==="research")!;
+    const response=await call(`/api/projects/${project.id}/steps/${step.id}/review`,{reason:"Evidence incomplete",decision:"rejected"});
+    expect(response.status).toBe(200);
+    const current=await view(project.id);expect(current.status).toBe("failed");
+    expect(current.steps.find((item)=>item.stepKey==="research")?.status).toBe("failed");
+    expect(current.steps.find((item)=>item.stepKey==="analysis")?.status).toBe("pending");
+    expect(await bindings.DB.prepare("SELECT decision FROM orchestration_reviews WHERE step_id=?").bind(step.id).first()).toEqual({decision:"rejected"});
+  });
+});
+
+describe("project cancellation",()=>{
+  it("stops in-flight work and rejects a late result",async()=>{
+    const input={name:"Cancellation test",module:"max-games",steps:[{key:"analysis",name:"Analyze",capability:"analysis",dependsOn:[]}]};
+    const project=await (await call("/api/projects",input)).json() as View;
+    await bindings.DB.prepare("UPDATE orchestration_projects SET status='running' WHERE id=?").bind(project.id).run();
+    let unblock!:()=>void, entered!:()=>void;
+    const waiting=new Promise<void>((resolve)=>{unblock=resolve;}), started=new Promise<void>((resolve)=>{entered=resolve;});
+    const adapter={fetch:async (_url:string,init:RequestInit)=>{const body=JSON.parse(init.body as string);entered();await waiting;
+      return Response.json({projectId:body.projectId,stepId:body.stepId,assignmentId:body.assignmentId,icvId:body.icvId,summary:"Late result",payload:{value:1}});
+    }} as unknown as Fetcher;
+    const run=processProject({...runtime,PROJECT_ICV_EXECUTOR:adapter},project.id);await started;
+    const key=crypto.randomUUID();
+    expect((await call(`/api/projects/${project.id}/cancel`,{reason:"Stop the project"},key)).status).toBe(200);
+    const replay=await call(`/api/projects/${project.id}/cancel`,{reason:"Stop the project"},key);
+    expect((await replay.json() as View).replayed).toBe(true);
+    unblock();await run;
+    const current=await view(project.id);expect(current.status).toBe("cancelled");
+    expect(current.steps[0]?.status).toBe("failed");expect(current.steps[0]?.resultId).toBeNull();
+    expect(await bindings.DB.prepare("SELECT status FROM workflows WHERE workflow_id=?").bind(current.steps[0]!.workflowId).first()).toEqual({status:"cancelled"});
+    expect(current.events.map((event)=>event.eventType)).toContain("cancellation_recorded");
+  });
+});
+
+describe("manual project recovery",()=>{
+  it("retries a failed step after its ICV is reactivated and retains failure history",async()=>{
+    const input={name:"Retry project",module:"max-games",steps:[{key:"analysis",name:"Analyze",capability:"analysis",dependsOn:[]}]};
+    const project=await (await call("/api/projects",input)).json() as View;
+    await bindings.DB.prepare("UPDATE orchestration_projects SET status='running' WHERE id=?").bind(project.id).run();
+    const failed={fetch:async()=>new Response("invalid",{status:400})} as unknown as Fetcher;
+    await processProject({...runtime,PROJECT_ICV_EXECUTOR:failed},project.id);
+    let current=await view(project.id);expect(current.status).toBe("failed");const step=current.steps[0]!;
+    const key=crypto.randomUUID();
+    const adapter={fetch:async(_url:string,init:RequestInit)=>{const body=JSON.parse(init.body as string);return Response.json({projectId:body.projectId,stepId:body.stepId,assignmentId:body.assignmentId,icvId:body.icvId,summary:"Recovered",payload:{value:1}});}} as unknown as Fetcher;
+    const response=await call(`/api/projects/${project.id}/steps/${step.id}/retry`,{reason:"Executor restored"},key,{...runtime,PROJECT_ICV_EXECUTOR:adapter});
+    expect(response.status).toBe(202);
+    current=await view(project.id);expect(current.steps[0]?.status).toBe("review");
+    expect(current.events.map((item)=>item.eventType)).toEqual(expect.arrayContaining(["step_failed","step_retry_requested","result_stored"]));
+    const replay=await call(`/api/projects/${project.id}/steps/${step.id}/retry`,{reason:"Executor restored"},key,{...runtime,PROJECT_ICV_EXECUTOR:adapter});
+    expect((await replay.json() as View).replayed).toBe(true);
+  });
+  it("does not overwrite an immutable rejected result through retry",async()=>{
+    const project=await createProject();await call(`/api/projects/${project.id}/start`,{});
+    const step=(await view(project.id)).steps.find((item)=>item.stepKey==="research")!;
+    await call(`/api/projects/${project.id}/steps/${step.id}/review`,{reason:"Evidence incomplete",decision:"rejected"});
+    expect((await call(`/api/projects/${project.id}/steps/${step.id}/retry`,{reason:"Try again"})).status).toBe(409);
+  });
+});
+
+describe("parallel project failure",()=>{
+  it("fences a sibling's old execution before manual recovery resumes the project",async()=>{
+    const input={name:"Parallel project",module:"max-media",steps:[
+      {key:"analysis",name:"Analyze",capability:"analysis",dependsOn:[]},
+      {key:"writing",name:"Write",capability:"writing",dependsOn:[]}
+    ]};
+    const project=await (await call("/api/projects",input)).json() as View;
+    await bindings.DB.prepare("UPDATE orchestration_steps SET created_at=CASE step_key WHEN 'analysis' THEN '2000-01-01' ELSE '2000-01-02' END WHERE project_id=?").bind(project.id).run();
+    await bindings.DB.prepare("UPDATE orchestration_projects SET status='running' WHERE id=?").bind(project.id).run();
+    let unblock!:()=>void, entered!:()=>void;
+    const waiting=new Promise<void>((resolve)=>{unblock=resolve;}), started=new Promise<void>((resolve)=>{entered=resolve;});
+    const oldAdapter={fetch:async(_url:string,init:RequestInit)=>{const body=JSON.parse(init.body as string);entered();await waiting;
+      return Response.json({projectId:body.projectId,stepId:body.stepId,assignmentId:body.assignmentId,icvId:body.icvId,summary:"Stale",payload:{value:1}});
+    }} as unknown as Fetcher;
+    const old=processProject({...runtime,PROJECT_ICV_EXECUTOR:oldAdapter},project.id);await started;
+    await processProject({...runtime,PROJECT_ICV_EXECUTOR:{fetch:async()=>new Response("rejected",{status:400})} as unknown as Fetcher},project.id);
+    let current=await view(project.id);expect(current.status).toBe("failed");
+    expect(current.steps.find((step)=>step.stepKey==="analysis")?.status).toBe("pending");
+    const failed=current.steps.find((step)=>step.stepKey==="writing")!;
+    const recovered={fetch:async(_url:string,init:RequestInit)=>{const body=JSON.parse(init.body as string);
+      return Response.json({projectId:body.projectId,stepId:body.stepId,assignmentId:body.assignmentId,icvId:body.icvId,summary:"Recovered",payload:{value:2}});
+    }} as unknown as Fetcher;
+    expect((await call(`/api/projects/${project.id}/steps/${failed.id}/retry`,{reason:"Restored"},crypto.randomUUID(),{...runtime,PROJECT_ICV_EXECUTOR:recovered})).status).toBe(202);
+    unblock();await old;current=await view(project.id);
+    const analysis=current.steps.find((step)=>step.stepKey==="analysis")!;
+    expect(analysis.status).toBe("review");
+    expect(await bindings.DB.prepare("SELECT summary FROM orchestration_results WHERE step_id=?").bind(analysis.id).first()).toEqual({summary:"Recovered"});
+  });
+});
+
+describe("project retry exhaustion",()=>{
+  it("fails a pending step that already exhausted its claims",async()=>{
+    const input={name:"Exhausted project",module:"max-sport",steps:[{key:"analysis",name:"Analyze",capability:"analysis",dependsOn:[]}]};
+    const project=await (await call("/api/projects",input)).json() as View;
+    await bindings.DB.prepare("UPDATE orchestration_projects SET status='running' WHERE id=?").bind(project.id).run();
+    await bindings.DB.prepare("UPDATE orchestration_steps SET attempts=3,next_attempt_at='2000-01-01T00:00:00.000Z' WHERE project_id=?").bind(project.id).run();
+    await processProject(runtime,project.id);
+    expect((await view(project.id)).status).toBe("failed");
+    expect(await bindings.DB.prepare("SELECT failure_code FROM orchestration_steps WHERE project_id=?").bind(project.id).first()).toEqual({failure_code:"RETRIES_EXHAUSTED"});
+  });
+});

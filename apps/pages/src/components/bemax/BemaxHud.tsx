@@ -3,8 +3,10 @@ import { Link, useNavigate } from "react-router-dom";
 import { chatBemax, createConversation, getConversationMessages, searchMemory, type BemaxMemory, type WebSource } from "../../api/bemax";
 import { parseIntent } from "../../bemax/routing/intent-parser";
 import { routePortalIntent } from "../../bemax/routing/portal-router";
-import { researchWorkflowCommand } from "../../bemax/routing/research-command";
-import { createResearchWorkflow } from "../../api/workflows";
+import { projectCommand } from "../../bemax/routing/project-command";
+import { createProject } from "../../api/projects";
+import { researchExecutionCommand, researchWorkflowCommand } from "../../bemax/routing/research-command";
+import { createResearchWorkflow, ensureResearchIcv } from "../../api/workflows";
 import type { ApiError } from "../../api/client";
 import { SportsGameForm } from "./SportsGameForm";
 import { useGovernor } from "../../layouts/GovernorLayout";
@@ -32,11 +34,16 @@ export function BemaxHud() {
   const [memoryError, setMemoryError] = useState("");
   const [activeTools, setActiveTools] = useState<BemaxToolStatus>("idle");
   const [lastPrompt, setLastPrompt] = useState("");
+  const [pendingProject, setPendingProject] = useState<{name:string;module:string} | null>(null);
+  const [createdProjectId, setCreatedProjectId] = useState("");
+  const projectRequestId = useRef("");
   const [pendingResearch, setPendingResearch] = useState<string | null>(null);
   const [createdWorkflowId, setCreatedWorkflowId] = useState("");
   const [actionError, setActionError] = useState(false);
   const creation = useRef<Promise<{ id: string }> | null>(null);
   const workflowInFlight = useRef(false);
+  const workflowRequestId = useRef("");
+  const directResearchRequest = useRef<{ name: string; key: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -60,15 +67,53 @@ export function BemaxHud() {
 
   const handlePrompt = useCallback(async (prompt: string) => {
     setError(""); setResponse(""); setConfidence(undefined); setWebSources(undefined); setLastPrompt(prompt);
-    setPendingResearch(null); setCreatedWorkflowId(""); setActionError(false);
+    setPendingResearch(null); setPendingProject(null); setCreatedProjectId(""); setCreatedWorkflowId(""); setActionError(false);
+    const project = projectCommand(prompt);
+    if (project) {
+      setMemories([]); setMemoryError("");
+      if (role !== "Governor") { setError("Governor permission required to create a project."); setActionError(true); return; }
+      if (project.name.length > 150) { setError("Project objectives must be 150 characters or fewer."); setActionError(true); return; }
+      setMessages((previous) => [...previous, { role:"user", content:prompt }]);
+      projectRequestId.current = crypto.randomUUID(); setPendingProject(project); setActiveTools("idle"); return;
+    }
     const research = researchWorkflowCommand(prompt);
     if (research !== null) {
       setMemories([]); setMemoryError("");
       if (role !== "Governor") { setError("Governor permission required to create a workflow."); setActionError(true); return; }
       if (research.length > 160) { setError("Workflow requests must be 160 characters or fewer."); setActionError(true); return; }
       setMessages((previous) => [...previous, { role: "user", content: prompt }]);
+      workflowRequestId.current = crypto.randomUUID();
       setPendingResearch(research);
       setActiveTools("idle");
+      return;
+    }
+    const directResearch = researchExecutionCommand(prompt);
+    if (directResearch !== null) {
+      setMemories([]); setMemoryError("");
+      if (role !== "Governor") { setError("Governor permission required to run a workflow."); setActionError(true); return; }
+      if (directResearch.length > 160) { setError("Workflow requests must be 160 characters or fewer."); setActionError(true); return; }
+      if (workflowInFlight.current) return;
+      if (directResearchRequest.current?.name !== directResearch) directResearchRequest.current = { name: directResearch, key: crypto.randomUUID() };
+      workflowInFlight.current = true; setLoading(true); setActiveTools("running");
+      setMessages((previous) => [...previous, { role: "user", content: prompt }]);
+      let workflowId = "";
+      try {
+        await ensureResearchIcv();
+        const workflow = await createResearchWorkflow(directResearch, directResearchRequest.current.key, true);
+        workflowId = workflow.workflowId; setCreatedWorkflowId(workflowId);
+        const mode = workflow.executionMode;
+        directResearchRequest.current = null;
+        const message = mode === "demonstration"
+          ? `Started a research workflow demonstration for “${workflow.name}”. The demonstration does not perform research; view its status in Mission Control.`
+          : mode === "research"
+            ? `Started source-based research for “${workflow.name}”. Review its status and evidence in Mission Control.`
+            : `Started a research workflow for “${workflow.name}”. View its execution mode and status in Mission Control.`;
+        setResponse(message); setMessages((previous) => [...previous, { role: "assistant", content: message }]); setActiveTools("completed");
+      } catch (cause) {
+        const reason = cause instanceof Error ? cause.message : "Unable to start research execution.";
+        setError(workflowId ? `Workflow created. ${reason} View it in Mission Control.` : `${reason} Check Mission Control before retrying; the creation outcome may be unknown.`);
+        setActionError(true); setActiveTools("failed");
+      } finally { workflowInFlight.current = false; setLoading(false); }
       return;
     }
     const intent = parseIntent(prompt);
@@ -108,20 +153,34 @@ export function BemaxHud() {
     } finally { setLoading(false); }
   }, [conversationId, navigate, role, webSearch]);
 
+  const confirmProject = useCallback(async () => {
+    if (!pendingProject || workflowInFlight.current || role !== "Governor") return;
+    workflowInFlight.current = true; setLoading(true); setActiveTools("running"); setError("");
+    try {
+      const project = await createProject(pendingProject.name,pendingProject.module,projectRequestId.current);
+      setPendingProject(null); setCreatedProjectId(project.id);
+      const message = `Queued project “${project.name}” with research, analysis, writing and review steps. Execution has not started.`;
+      setResponse(message); setMessages((previous) => [...previous,{role:"assistant",content:message}]); setActiveTools("completed");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to create project."); setActionError(true); setActiveTools("failed");
+    } finally { workflowInFlight.current = false; setLoading(false); }
+  }, [pendingProject,role]);
+
   const confirmResearch = useCallback(async () => {
     if (!pendingResearch || workflowInFlight.current || role !== "Governor") return;
     workflowInFlight.current = true;
     const name = pendingResearch;
-    setPendingResearch(null); setLoading(true); setActiveTools("running"); setError("");
+    setLoading(true); setActiveTools("running"); setError("");
     try {
-      const workflow = await createResearchWorkflow(name);
+      const workflow = await createResearchWorkflow(name, workflowRequestId.current);
+      setPendingResearch(null);
       const message = `Queued research workflow “${workflow.name}”. No ICV is assigned and execution has not started.`;
       setResponse(message); setCreatedWorkflowId(workflow.workflowId); setActiveTools("completed");
       setMessages((previous) => [...previous, { role: "assistant", content: message }]);
     } catch (cause) {
       const status = cause instanceof Error ? (cause as ApiError).status : undefined;
       const reason = cause instanceof Error ? cause.message : "Unable to create workflow.";
-      setError(status === undefined || status >= 500 ? `${reason} Check Mission Control before trying again; the outcome may be unknown.` : reason);
+      setError(status === undefined || status >= 500 ? `${reason} You can retry this request using the same key.` : reason);
       setActionError(true); setActiveTools("failed");
     } finally { workflowInFlight.current = false; setLoading(false); }
   }, [pendingResearch, role]);
@@ -135,6 +194,11 @@ export function BemaxHud() {
       </header>
       <BemaxPromptInput onSubmit={handlePrompt} loading={loading} />
       <label className="bemax-web-option"><input type="checkbox" checked={webSearch} disabled={loading} onChange={(event) => setWebSearch(event.target.checked)} /> Search the web for answers (sends your question to the search service)</label>
+      {pendingProject && <section className="panel" aria-label="Confirm project"><h3>Confirm project</h3>
+        <p>{pendingProject.name} · {pendingProject.module}</p><p>Research, analysis, writing and review steps will be queued for supervision.</p>
+        <button type="button" disabled={loading} onClick={() => void confirmProject()}>Create project</button>{" "}
+        <button type="button" disabled={loading} onClick={() => setPendingProject(null)}>Cancel</button></section>}
+      {createdProjectId && <p><Link to="/portal/mission-control">View projects in Mission Control</Link></p>}
       {pendingResearch && <section className="panel" aria-label="Confirm research workflow"><h3>Confirm research workflow</h3>
         <p>{pendingResearch}</p><p>The workflow will be queued for supervision.</p>
         <button type="button" disabled={loading} onClick={() => void confirmResearch()}>Create workflow</button>{" "}

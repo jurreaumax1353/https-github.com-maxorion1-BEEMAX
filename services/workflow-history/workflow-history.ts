@@ -6,7 +6,7 @@ interface Cursor { createdAt: string; id: string; status: string | null; module:
 const keyPattern = /^[A-Za-z0-9_-]{1,120}$/;
 const encoder = new TextEncoder();
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-function unbase64url(value: string): Uint8Array {
+function unbase64url(value: string): Uint8Array<ArrayBuffer> {
   if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error("Invalid cursor");
   const raw = atob(value.replace(/-/g, "+").replace(/_/g, "/"));
   const bytes = Uint8Array.from(raw, (char) => char.charCodeAt(0));

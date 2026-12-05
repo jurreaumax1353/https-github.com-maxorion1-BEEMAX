@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { getWorkflowDetail, workflowAction } from "../../api/workflows";
 import { AsyncState } from "../../components/AsyncState";
 import { useApi } from "../../hooks/useApi";
+import { ResearchRuntimePanel } from "./components/ResearchRuntimePanel";
 
 export default function HistoricalWorkflowDetailView() {
   const { workflowId = "" } = useParams();
@@ -28,12 +29,13 @@ export default function HistoricalWorkflowDetailView() {
     {workflow && <>
       <section className="panel"><h2>{workflow.name}</h2><p>{workflow.module} · {workflow.status} · {workflow.progress}%</p>
         <p>Created {workflow.createdAt} by {workflow.createdBy ?? "unknown"} · Correlation {workflow.correlationId}</p>
-        <p>Assigned ICVs: {workflow.assignedIcvs.join(", ") || "None"}. No ICV execution is connected.</p>
+        <p>Assigned ICVs: {workflow.assignedIcvs.join(", ") || "None"}.{workflow.type !== "research" ? " Execution is unavailable for this workflow type." : ""}</p>
         {workflow.failedAttempts?.length ? <p>Recorded failed attempts: {workflow.failedAttempts.length}</p> : null}
         {action === "requeue" && <label>Reason for requeue <input value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} /></label>}
         {action && <button disabled={busy || (action === "requeue" && !reason.trim())} onClick={() => void apply()}>{busy ? "Updating…" : `${action[0]!.toUpperCase()}${action.slice(1)} workflow`}</button>}
         {error && <p role="alert">{error}</p>}
       </section>
+      {workflow.type === "research" && <ResearchRuntimePanel workflow={workflow} reloadWorkflow={state.reload} />}
       <section className="panel"><h2>Transition history</h2>
         {state.data?.hasMore && <p>Showing the latest 500 events.</p>}
         {state.data?.transitions.length === 0 && <p>No transitions recorded.</p>}

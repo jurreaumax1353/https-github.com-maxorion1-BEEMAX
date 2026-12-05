@@ -40,6 +40,7 @@ export async function customer(
 
 export async function readObject(
   request: Pick<Request, "body">,
+  maxBytes = 16_384,
 ): Promise<Record<string, unknown>> {
   const reader = request.body?.getReader();
   if (!reader) throw new Error("Expected a JSON object");
@@ -50,7 +51,7 @@ export async function readObject(
     const part = await reader.read();
     if (part.done) break;
     size += part.value.byteLength;
-    if (size > 16_384) {
+    if (size > maxBytes) {
       await reader.cancel();
       throw new Error("Request is too large");
     }

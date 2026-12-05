@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, apiWithRetry, makeApiError } from "../client";
-import { createResearchWorkflow } from "../workflows";
+import { assignResearch, createResearchWorkflow, resolveResearch } from "../workflows";
 
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("BEEMAX API reliability", () => {
   it("parses JSON error payloads", () => expect(makeApiError(401, { error: "Sign-in required" }).message).toBe("Sign-in required"));
@@ -33,11 +33,41 @@ describe("BEEMAX API reliability", () => {
   it("submits an explicit research workflow once and never retries an uncertain write", async () => {
     const fetchMock = vi.fn().mockRejectedValue(new Error("offline"));
     vi.stubGlobal("fetch", fetchMock);
-    await expect(createResearchWorkflow("Research regulations")).rejects.toThrow("offline");
+    await expect(createResearchWorkflow("Research regulations", "synthetic-request-1")).rejects.toThrow("offline");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, options] = fetchMock.mock.calls[0]!;
     expect(url).toBe("/api/workflows");
     expect(options.method).toBe("POST");
+    expect(new Headers(options.headers).get("Idempotency-Key")).toBe("synthetic-request-1");
     expect(JSON.parse(options.body as string)).toEqual({ name: "Research regulations", module: "max-sport", type: "research" });
+  });
+  it("retries transient resolution failures with the same idempotency key", async () => {
+    vi.useFakeTimers();
+    const unavailable = () => new Response(JSON.stringify({ error: "unavailable" }), { status: 503, headers: { "Content-Type": "application/json" } });
+    const fetchMock = vi.fn().mockResolvedValueOnce(unavailable()).mockResolvedValueOnce(unavailable())
+      .mockResolvedValueOnce(new Response(JSON.stringify({ selectedIcv: "research-icv" }), { headers: { "Content-Type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const result = resolveResearch("workflow-id", "synthetic-resolve-key");
+    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(15000);
+    await expect(result).resolves.toEqual({ selectedIcv: "research-icv" });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    for (const [, options] of fetchMock.mock.calls) expect(new Headers(options.headers).get("Idempotency-Key")).toBe("synthetic-resolve-key");
+  });
+  it("retries assignment creation on transient failures but not conflicts", async () => {
+    vi.useFakeTimers();
+    const unavailable = () => new Response(JSON.stringify({ error: "unavailable" }), { status: 503, headers: { "Content-Type": "application/json" } });
+    const fetchMock = vi.fn().mockResolvedValueOnce(unavailable()).mockResolvedValueOnce(unavailable())
+      .mockResolvedValueOnce(new Response(JSON.stringify({ assignmentId: "a", status: "assigned" }), { headers: { "Content-Type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const result = assignResearch("workflow-id", "synthetic-assign-key");
+    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(15000);
+    await expect(result).resolves.toMatchObject({ assignmentId: "a" });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    for (const [, options] of fetchMock.mock.calls) expect(new Headers(options.headers).get("Idempotency-Key")).toBe("synthetic-assign-key");
+    fetchMock.mockReset().mockResolvedValue(new Response(JSON.stringify({ error: "conflict" }), { status: 409, headers: { "Content-Type": "application/json" } }));
+    await expect(assignResearch("workflow-id", "synthetic-other-key")).rejects.toMatchObject({ status: 409 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

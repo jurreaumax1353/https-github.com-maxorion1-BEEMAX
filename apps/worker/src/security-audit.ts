@@ -1,17 +1,24 @@
 import type { Env } from "./types.js";
 import { sha256, staffIdentity } from "./access.js";
+import { verifySignedStaffJwt } from "./staff-jwt.js";
 import thresholds from "../../../registries/security/alert-thresholds.json";
 import cooldowns from "../../../registries/security/alert-cooldowns.json";
 
 /** Audit only bounded route labels and verified identities, never credentials or request bodies. */
-export async function auditSecurityDenial(env: Env, request: Request, status: number): Promise<void> {
+export async function auditSecurityDenial(env: Env, request: Request, status: number, correlationId?: string, code?: string): Promise<void> {
   const path = new URL(request.url).pathname;
   if ((status !== 401 && status !== 403) || !/^\/api(?:\/|$)/.test(path)) return;
-  const identity = await staffIdentity(request, env);
+  let identity = await staffIdentity(request, env);
+  const header = request.headers.get("Authorization") ?? "";
+  if (!identity && header.startsWith("Bearer ") && header.slice(7).split(".").length === 3) {
+    const verified = await verifySignedStaffJwt(header.slice(7), env);
+    if (!verified.error) identity = { id: verified.claims.userId, role: verified.claims.role };
+  }
   const resource = path === "/api/session" ? "session" : path.startsWith("/api/security/") ? "security.audit" : path.startsWith("/api/governor/") ? "governor" : path === "/api/workflows/history" ? "workflow.history.read"
     : /^\/api\/workflows\/history\//.test(path) ? "workflow.history.detail"
     : /^\/api\/workflows\/requeue\//.test(path) ? "workflow.requeue" : /^\/api\/workflows(?:\/|$)/.test(path) ? "workflow.manage"
-    : /^\/api\/registry\/icvs(?:\/|$)/.test(path) ? "icv.registry" : "api.other";
+    : /^\/api\/registry\/icvs(?:\/|$)/.test(path) ? "icv.registry"
+    : /^\/api\/(?:assignments|results|runtime\/(?:assignments|workflows))(?:\/|$)/.test(path) ? "research.runtime" : "api.other";
   const type = status === 401 ? "auth_failure" : "permission_denied";
   const reason = status === 401 ? "authentication_required" : "insufficient_permissions";
   const now = new Date().toISOString();
@@ -21,7 +28,7 @@ export async function auditSecurityDenial(env: Env, request: Request, status: nu
     env.DB.prepare("INSERT INTO authorization_audit(id,user_id,role,resource,action,reason,ip_address,created_at) VALUES (?,?,?,?,?,?,?,?)")
       .bind(crypto.randomUUID(), identity?.id ?? null, identity?.role ?? null, resource, request.method, reason, ip, now),
     env.DB.prepare("INSERT INTO security_audit(id,event_type,actor,role,resource,details,created_at) VALUES (?,?,?,?,?,?,?)")
-      .bind(crypto.randomUUID(), type, identity?.id ?? null, identity?.role ?? null, resource, reason, now),
+      .bind(crypto.randomUUID(), type, identity?.id ?? null, identity?.role ?? null, resource, JSON.stringify({ reason, correlationId: correlationId ?? crypto.randomUUID(), ...(code ? { code } : {}) }), now),
   ];
   const category = type === "permission_denied" ? "authorization_failures" : path === "/api/session" ? "failed_logins" : null;
   if (category) {

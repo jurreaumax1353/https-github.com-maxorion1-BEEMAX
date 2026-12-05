@@ -35,7 +35,7 @@ describe("portal Worker origin policy", () => {
       body: JSON.stringify({ title: "Test" }),
     }), bindings, context);
     expect(response.status).toBe(401);
-    expect(await response.json()).toEqual({ error: "Staff sign-in required" });
+    expect(await response.json()).toEqual({ error: "Staff sign-in required", code: "AUTH_001", message: "Staff sign-in required", correlationId: expect.any(String) });
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe(origin);
 
     const authenticated = await worker.fetch(new Request(`${origin}/api/bemax/conversations`, {

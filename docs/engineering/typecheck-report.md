@@ -22,7 +22,13 @@ After remediation, `npm run typecheck` passed across all workspaces. The Worker 
 
 <!-- coderabbit-ai-generated-section:v1:4b4e0580156dda97382975451977df9a9567b8f7dab486ad50e9ed845622cfee -->
 
-The supplied revocation and workflow matrices are acceptance targets, not evidence of execution. Staff JWT sessions, refresh rotation and revocation are not implemented. The research ICV is declared planned and no trusted research executor is connected. Report workflows start as drafts and require an explicit queue action; research workflows are atomically created and queued without an assignment. The accepted and review transitions remain required before completion. These conditions must be addressed and the acceptance scenarios must pass before supervised deployment.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:5d8ec2df12ab16f64662a34e69eee361191173bcc56d9e9fcb45e73a7567b37a -->
+
+The working tree now includes JWT staff sessions with refresh rotation and revocation, and a research runtime demonstration. The demonstration produces a labelled placeholder with no research findings; it records a review transition and must not be treated as production research. The runtime remains disabled in production by default and requires explicit enablement and a JWT session. Production configuration, release gates, and live execution still require separate verification. Existing opaque staff credentials remain accepted for compatibility.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

@@ -7,3 +7,10 @@ export function researchWorkflowCommand(input: string): string | null {
   if (!name || (!match[1] && !/^research\b/i.test(name))) return null;
   return name;
 }
+
+/** A direct research imperative starts the supervised demonstration path. */
+export function researchExecutionCommand(input: string): string | null {
+  let request = input.trim().replace(/^beemax\s*:\s*/i, "").trim();
+  if ((request.startsWith('"') && request.endsWith('"')) || (request.startsWith("“") && request.endsWith("”"))) request = request.slice(1, -1).trim();
+  return /^research\s+\S/i.test(request) ? request : null;
+}

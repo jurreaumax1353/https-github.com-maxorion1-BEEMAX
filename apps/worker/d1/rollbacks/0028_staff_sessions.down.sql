@@ -1,0 +1,17 @@
+CREATE TABLE IF NOT EXISTS _rollback_guard (ok INTEGER NOT NULL CHECK(ok=1));
+DELETE FROM _rollback_guard;
+INSERT INTO _rollback_guard SELECT CASE WHEN (SELECT COUNT(*) FROM staff_sessions)=0 AND (SELECT COUNT(*) FROM staff_refresh_tokens)=0 AND (SELECT COUNT(*) FROM staff_refresh_rotations)=0 AND (SELECT COUNT(*) FROM staff_refresh_replays)=0 AND (SELECT COUNT(*) FROM staff_revocations)=0 AND (SELECT COUNT(*) FROM staff_login_attempts)=0 THEN 1 ELSE 0 END;
+DROP TABLE _rollback_guard;
+DROP TRIGGER staff_login_rate_guard;
+DROP TRIGGER staff_revocation_apply;
+DROP TRIGGER staff_revocation_guard;
+DROP TRIGGER staff_refresh_reuse;
+DROP TRIGGER staff_refresh_rotation_apply;
+DROP TRIGGER staff_refresh_rotation_guard;
+DROP TABLE staff_login_attempts;
+DROP TABLE staff_revocations;
+DROP TABLE staff_refresh_replays;
+DROP TABLE staff_refresh_rotations;
+DROP TABLE staff_refresh_tokens;
+DROP TABLE staff_sessions;
+DELETE FROM d1_migrations WHERE name='0028_staff_sessions.sql';
