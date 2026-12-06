@@ -4,8 +4,20 @@
 
 ## Scope
 
-MAX-SPORTS is a domain within the MAX ecosystem. ICV-SPORTS is a component of that domain; Portal-OS and BEEMAX provide the interface and coordination. The domain may use shared services such as MAX-SIM, subject to governance. These boundaries describe a target design, not independent deployed services.
+<!-- coderabbit-ai-generated:v1 -->
 
+<!-- coderabbit-ai-generated-section:v1:0330979281e5e97ba5c1e241866d128d146b03ce249adcb4b05b492ee5ed42be -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:16cd42ff256331671693a5abfd02ee6ca17883bdd108e64f11c8740be24e94c2 -->
+
+MAX-SPORTS is a domain within the MAX ecosystem and is positioned as a domain ICV in the owner's [UMBRELLA architecture](umbrella-constitution.md). ICV-SPORTS is a component of that domain in the current implementation model; the relationship between the portfolio-level ICV and this component needs specification. Portal-OS1 and BEEMAX provide the interface and coordination. The domain may use shared services such as MAX-SIM, subject to governance. These boundaries describe a target design, not independent deployed services.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 Keep the current monorepo and existing two Worker topology. Develop locally without paid providers or R2; enable any paid service only when the owner chooses. The ecosystem roadmap and existing security, API and ownership contracts remain in force.
 
 ## Map to the current repository

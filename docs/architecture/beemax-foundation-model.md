@@ -2,9 +2,17 @@
 
 # BEEMAX foundation model direction
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b96d4c2ed4c068d09acc25a78149893a71fd9a9dcb3a3de191b53b60f7438b64 -->
+
 ## Goal
 
-BEEMAX is intended to have its own foundation model and reasoning system. The model must have identifiable, versioned weights, a tokenizer, training lineage and an inference runtime controlled by the project. Its reasoning system combines the model with BEEMAX memory, evidence, planning, verification and governed tools. Hosting another provider's model through a local endpoint alone does not establish this goal.
+The [BEEMAX foundational architecture draft](beemax-foundational-architecture-v0.1.md) describes the wider conceptual stack and its missing foundations. This document addresses the model and its delivery requirements within that architecture.
+
+BEEMAX is intended to have its own foundation model and reasoning system.
+
+<!-- /coderabbit-ai-generated:v1 --> The model must have identifiable, versioned weights, a tokenizer, training lineage and an inference runtime controlled by the project. Its reasoning system combines the model with BEEMAX memory, evidence, planning, verification and governed tools. Hosting another provider's model through a local endpoint alone does not establish this goal.
 
 <!-- coderabbit-ai-generated:v1 -->
 

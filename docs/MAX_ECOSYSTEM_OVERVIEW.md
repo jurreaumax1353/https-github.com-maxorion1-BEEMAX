@@ -4,28 +4,30 @@
 
 This overview records the owner's MAX organising map. It is a guide to the ecosystem and a target for future work; listing a subject or folder does not establish that it is implemented, connected or deployed.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:a193434129170b64f05c7e6d1667a26a43aa5db18a91f8b1df04e03d97dc16c6 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:2d00ff951c5bb36aaee8713bc37bb7dc5c5ae935945f172415b1bc9c4d00cf33 -->
+
 ## Ecosystem hierarchy
 
+[UMBRELLA-CONSTITUTION](architecture/umbrella-constitution.md) defines UMBRELLA as the parent architecture and root asset of the MAX system. BEEMAX is the intelligence realisation layer above the UNIVERSE-MAX substrate in the owner's conceptual stack.
+
 ```text
-UMBRELLA
-    ↓
-MAX-ARCHITECTURE
-    ↓
-UNIVERSE-MAX
-    ↓
-FOUNDATIONAL SCIENCES
-    ↓
-INTELLIGENCE SYSTEMS
-    ↓
-EXECUTION SYSTEMS
-    ↓
-SOVEREIGN DOMAINS
-    ↓
-PRODUCTS
-    ↓
-USERS
+UMBRELLA → BEEMAX → UNIVERSE-MAX → ICV ARCHITECTURE → MAX OPERATING STANDARD
+    → MAX-SIM → MAX-VIEW → MAX-RVM → MAX-REALITY → MAX-RENDER → MAX-ECOSYSTEM
 ```
 
+This is a conceptual ordering, not a proven runtime pipeline. UMBRELLA also contains MAX-UNIVERSITY and the other named domains; their scopes may overlap. The constitution records the domain list, educational arm, representation formula and specification inheritance. The [BEEMAX foundational architecture](architecture/beemax-foundational-architecture-v0.1.md) records the proposed foundations and their relationship to existing roadmaps.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 ## Organising folders
 
 These paths are at the repository root. The folders provide places for future material; their presence does not imply a working service or model.

@@ -22,7 +22,21 @@ Follow the [Portal-OS1 architecture authority](../PORTAL_OS1_ARCHITECTURE_AUTHOR
 
 This sequence reflects the owner's current direction: shared platform first, a Marketplace revenue path, $0 development target, no R2 for now, and the existing two Worker topology. Paid services or increased limits require the owner's explicit choice. Free-tier and account-wide costs must be verified independently. Use the [ecosystem tracker](max-ecosystem-tracker.md) for backlog IDs, evidence, dependencies and deployment status. The architecture authority and existing security, governance, ownership and API guarantees remain in force.
 
-The [first production release aim](first-production-release.md) connects MAX-SPORTS, MAX-GAMES and the Marketplace through Portal-OS, BEEMAX and the shared MAX ecosystem. The full set of advanced features required at that release remains to be confirmed.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:cbfc6fbb78de2f7a913a2fc79a70142725c23b38209286f729d19617852ee3c6 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:a58e0e54f2a4c6443b7eaad3d75d1830491ef8fa55dc690e7b9aa7d469f00eec -->
+
+The [first production release aim](first-production-release.md) connects MAX-SPORTS, MAX-GAMES and the Marketplace through Portal-OS1, BEEMAX and the shared MAX ecosystem. The full set of advanced features required at that release remains to be confirmed.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+The [BEEMAX foundational architecture draft](beemax-foundational-architecture-v0.1.md) records the proposed specification, kernel, engine, sports, university and ecosystem phases alongside this roadmap. Its phase numbering does not replace this delivery order or the work planned in parallel.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 
