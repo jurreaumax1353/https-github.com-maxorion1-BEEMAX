@@ -19,7 +19,7 @@ export default function BemaxConsole() {
       </section>
       <nav className="bemax-domain-rail" aria-label="BEEMAX workspaces">
         <Link to="/portal/domains/max-sports">MAX-SPORTS <span>Recorded scenarios</span></Link>
-        <Link to="/portal/divisions/max-games">MAX-GAMES <span>Division centre</span></Link>
+        <Link to="/portal/domains/max-games">MAX-GAMES <span>Games workspace</span></Link>
         <Link to="/beemax/modules">Modules <span>Explore catalog</span></Link>
         <Link to="/beemax/universe">Universe-MAX <span>Workspace</span></Link>
         {policy.canUseArchitect && <Link to="/beemax/architect">Architect <span>Kernel visibility</span></Link>}

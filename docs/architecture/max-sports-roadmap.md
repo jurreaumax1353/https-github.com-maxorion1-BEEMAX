@@ -14,7 +14,25 @@ The intended access stack places MAX-SPORTS and the ecosystem above MAX-INTERNET
 
 <!-- /coderabbit-ai-generated:v1 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:6420d74f108b3b235b1f16159421fafbed9b350779f35f72bf13e426716ecb49 -->
+
 This sports roadmap follows the [ecosystem roadmap](max-sovereign-roadmap.md) and complements the [implementation architecture](max-sports-implementation.md). It does not supersede existing security, ownership, audit or API contracts.
+
+## MAX-SPORTS scope
+
+The long-term sports domain includes five connected areas:
+
+1. **Sports intelligence:** analysis, reports, rankings, forecasts and strategic evaluation, based on documented data and validated methods.
+2. **Sports simulation:** games, seasons, tournaments, development and team-building scenarios using shared MAX-SIM capabilities.
+3. **Sports gaming:** interactive sports and management experiences developed with MAX-GAMES. Proposed families include football, basketball, soccer, combat and chess, with evolving teams, careers and leagues.
+4. **Sports media:** commentary, analysis, documentaries, podcasts and visualizations connected to MAX-MEDIA.
+5. **Sports business:** software, research, education, analytics and other services, presented through the Marketplace when publication, rights and payment requirements are met.
+
+Research and education connect to the Institute and University; sports data and processing support the domain through MAX-COMPUTE and shared services. Future league and esports experiences may include MAX League and MAX Chess League. MAX-REALITY can model supported world state while MAX-GAMES provides interactive experiences. These are targets, not claims of current capability or established scientific models; psychological attributes and emergent behavior require defined measurements and validation.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Current build
 

@@ -10,6 +10,7 @@ import { projectsApi } from "./projects.js";
 import { researchRuntimeApi } from "./research-runtime.js";
 import { maxSimApi } from "../max-sim.js";
 import { sportsObservationsApi } from "../sports-observations.js";
+import { proofWorldsApi } from "../proof-worlds.js";
 import type { Env } from "../types";
 
 import {
@@ -23,6 +24,8 @@ const json = (value: unknown, status = 200) => Response.json(value, { status });
 
 export async function routeApi(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const path = new URL(request.url).pathname;
+  const proofWorld = await proofWorldsApi(request, env);
+  if (proofWorld) return proofWorld;
   const sportsObservations = await sportsObservationsApi(request, env);
   if (sportsObservations) return sportsObservations;
   const simulation = await maxSimApi(request, env);

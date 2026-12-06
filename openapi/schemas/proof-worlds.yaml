@@ -1,0 +1,58 @@
+# coderabbit-ai-generated:v1
+Point:
+  type: object
+  additionalProperties: false
+  required: [x, y]
+  properties:
+    x: { type: integer }
+    y: { type: integer }
+World:
+  type: object
+  additionalProperties: false
+  required: [modelVersion, id, name, hour, player, resident, events]
+  properties:
+    modelVersion: { const: 1 }
+    id: { type: string, format: uuid }
+    name: { type: string }
+    hour: { type: integer, minimum: 0 }
+    player:
+      type: object
+      additionalProperties: false
+      required: [name, position, velocity]
+      properties:
+        name: { type: string }
+        position: { $ref: '#/Point' }
+        velocity: { $ref: '#/Point' }
+    resident:
+      type: object
+      additionalProperties: false
+      required: [name, position, visits, reputation, lastInteraction]
+      properties:
+        name: { type: string }
+        position: { $ref: '#/Point' }
+        agentEnabled: { type: boolean }
+        visits: { type: integer, minimum: 0 }
+        reputation: { type: integer, minimum: 0, maximum: 100 }
+        lastInteraction: { enum: [greet, help, null] }
+    events:
+      type: array
+      maxItems: 12
+      items: { type: string }
+WorldResponse:
+  type: object
+  additionalProperties: false
+  required: [world, version, guideResponse]
+  properties:
+    world: { $ref: '#/World' }
+    version: { type: integer, minimum: 0 }
+    guideResponse: { type: string }
+    replayed: { type: boolean }
+WorldPage:
+  type: object
+  additionalProperties: false
+  required: [worlds]
+  properties:
+    worlds:
+      type: array
+      maxItems: 20
+      items: { $ref: '#/WorldResponse' }

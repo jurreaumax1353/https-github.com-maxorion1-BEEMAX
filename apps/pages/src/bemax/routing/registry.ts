@@ -20,7 +20,7 @@ export const PortalRegistry = {
   portfolio: { key: "portfolio", path: "/portal/portfolio", title: "Portfolio" },
   "max-sim": { key: "max-sim", path: "/portal/max-sim", title: "MAX-SIM scenarios" },
   "max-sports": { key: "max-sports", path: "/portal/domains/max-sports", title: "MAX-SPORTS" },
-  "max-games": { key: "max-games", path: "/portal/divisions/max-games", title: "MAX-GAMES" },
+  "max-games": { key: "max-games", path: "/portal/domains/max-games", title: "MAX-GAMES" },
   topology: { key: "topology", path: "/portal/twin", title: "Ecosystem topology" },
   "mission-control": { key: "mission-control", path: "/portal/mission-control", title: "Mission Control" },
   "security-center": { key: "security-center", path: "/governor/security", title: "Security Center" },

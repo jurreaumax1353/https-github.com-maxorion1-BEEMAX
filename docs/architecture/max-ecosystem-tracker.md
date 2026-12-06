@@ -14,7 +14,21 @@ UNIVERSE-MAX contains the envisioned MAX architecture. The shared platform conne
 
 These modules describe intended capabilities, not demonstrated scientific theories or proof that the named systems are active. The [architecture authority](../PORTAL_OS1_ARCHITECTURE_AUTHORITY.md), existing security, ownership, audit and API contracts continue to govern implementation.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:e96b66e689b8d4c6ad19167cbaf5dbc8ef01f4d647249c1c177ced86658ca142 -->
+
 The [first production release aim](first-production-release.md) is a connected MAX-SPORTS, MAX-GAMES and Marketplace within the Umbrella, accessible through Portal-OS and governed through BEEMAX and the shared platform. The advanced feature scope is still to be confirmed.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:66af80d17812c4da70ed6470ddf7619b0be95bb6455db5bd4b2a14d9eb0d6bb5 -->
+
+The local [MAX-GAMES workspace](../../apps/pages/src/pages/MaxGames.tsx) links to the Product Factory, BEEMAX, MAX-SIM, MAX-SPORTS, Marketplace and the existing division centre. It supports navigating the creation workflow; build and QA still need a connected executor, and the first playable game remains to be built. Production deployment is not verified.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

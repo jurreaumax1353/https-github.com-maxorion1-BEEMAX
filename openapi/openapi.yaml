@@ -30,7 +30,15 @@ tags:
   description: Governor views and proposed operations.
 - name: Sports
   description: Manually recorded sports data.
+- name: Simulation
+  description: Fictional persistent world proof.
 paths:
+  /proof-worlds:
+    $ref: ./paths/proof-worlds.yaml#/worlds
+  /proof-worlds/{worldId}:
+    $ref: ./paths/proof-worlds.yaml#/world
+  /proof-worlds/{worldId}/agent:
+    $ref: ./paths/proof-worlds.yaml#/agent
   /sports/observations:
     $ref: ./paths/sports-observations.yaml#/observations
   /max-sim/games/{gameId}/latest:
@@ -39,6 +47,8 @@ paths:
     $ref: ./paths/projects.yaml#/projects
   /projects/{projectId}:
     $ref: ./paths/projects.yaml#/project
+  /projects/{projectId}/factory-handoff:
+    $ref: ./paths/projects.yaml#/factoryHandoff
   /projects/{projectId}/start:
     $ref: ./paths/projects.yaml#/start
   /projects/{projectId}/steps/{stepId}/retry:
@@ -210,6 +220,10 @@ components:
         maximum: 99999
         default: 25
   schemas:
+    ProofWorldResponse:
+      $ref: ./schemas/proof-worlds.yaml#/WorldResponse
+    ProofWorldPage:
+      $ref: ./schemas/proof-worlds.yaml#/WorldPage
     SportsObservationInput:
       $ref: ./schemas/sports-observations.yaml#/SportsObservationInput
     SportsObservation:
