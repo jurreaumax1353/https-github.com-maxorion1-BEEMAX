@@ -39,6 +39,7 @@ import { resolveHome, rolePolicy } from "./security/RolePolicy";
 import { BemaxSpatialHUD } from "./pages/BemaxSpatialHUD";
 import MaxSim from "./pages/MaxSim";
 import MaxSports from "./pages/MaxSports";
+import MaxGames from "./pages/MaxGames";
 import "./style.css";
 import "./hud.css";
 import "./bemax-console.css";
@@ -97,6 +98,7 @@ createRoot(document.getElementById("root")!).render(
         <Route path="portal/forecasting" element={<Forecasting />} />
         <Route path="portal/max-sim" element={<MaxSim />} />
         <Route path="portal/domains/max-sports" element={<MaxSports />} />
+        <Route path="portal/domains/max-games" element={<MaxGames />} />
         <Route path="dashboard" element={<PortalDashboard />} />
         <Route path="bemax" element={<BEEMAXHome />} />
         <Route path="beemax" element={<BEEMAXHome />} />

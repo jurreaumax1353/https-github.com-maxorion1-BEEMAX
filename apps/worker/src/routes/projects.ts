@@ -18,7 +18,8 @@ async function detail(env: Env, id: string) {
     JOIN orchestration_steps s ON s.id=d.step_id JOIN orchestration_steps dep ON dep.id=d.depends_on WHERE d.project_id=? ORDER BY s.step_key,dep.step_key`).bind(id).all();
   const events = await env.DB.prepare(`SELECT id,step_id AS stepId,event_type AS eventType,actor,correlation_id AS correlationId,details,created_at AS createdAt
     FROM orchestration_events WHERE project_id=? ORDER BY rowid`).bind(id).all<Record<string, unknown>>();
-  return { ...project, steps: steps.results.map((step) => ({ ...step, payload: step.payload ? JSON.parse(step.payload as string) : null })),
+  const handoff = await env.DB.prepare("SELECT product_id AS productId,created_at AS createdAt FROM project_factory_handoffs WHERE project_id=?").bind(id).first();
+  return { ...project, factoryHandoff: handoff ?? null, steps: steps.results.map((step) => ({ ...step, payload: step.payload ? JSON.parse(step.payload as string) : null })),
     dependencies: edges.results, events: events.results.map((event) => ({ ...event, details: JSON.parse(event.details as string) })) };
 }
 
@@ -28,7 +29,7 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
   const identity = await staffIdentity(request, env);
   if (!identity) return json({ code: "AUTH_001", error: "Staff sign-in required" }, 401);
   if (identity.role !== "Governor") return json({ code: "AUTHZ_001", error: "Governor permission required" }, 403);
-  const match = path.match(/^\/api\/projects\/([^/]+)(?:\/(start|cancel|review|steps\/([^/]+)\/(?:review|retry)))?$/);
+  const match = path.match(/^\/api\/projects\/([^/]+)(?:\/(start|cancel|review|factory-handoff|steps\/([^/]+)\/(?:review|retry)))?$/);
   if (path !== "/api/projects" && (!match || !idValid(match[1]!) || (match[3] && !idValid(match[3])))) return json({ error: "Project not found" }, 404);
   if (request.method === "POST" && !keyValid(request.headers.get("Idempotency-Key"))) return json({ error: "Idempotency-Key must contain 8–255 visible characters" }, 400);
   const key = request.headers.get("Idempotency-Key") ?? "";
@@ -108,6 +109,45 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
       }
       ctx.waitUntil(processProject(env,projectId).catch(() => console.error("Project recovery is pending")));
       return json({ ...(await detail(env,projectId))!, replayed: false },202);
+    }
+    if (match && request.method === "POST" && match[2] === "factory-handoff") {
+      let body: Record<string, unknown>;
+      try { body = await readObject(request, 8192); } catch { return json({ error: "Invalid factory brief" }, 400); }
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const description = typeof body.description === "string" ? body.description.trim() : "";
+      if (Object.keys(body).some((field) => !["name", "description"].includes(field)) || name.length < 2 || name.length > 120 || description.length < 20 || description.length > 4000)
+        return json({ error: "Use a name of 2–120 characters and a brief of 20–4000 characters" }, 400);
+      const projectId = match[1]!, hash = await sha256(JSON.stringify({ projectId, name, description }));
+      const replay = async () => {
+        const prior = await env.DB.prepare("SELECT project_id AS projectId,product_id AS productId,request_hash AS requestHash FROM project_factory_handoffs WHERE actor=? AND request_key=?")
+          .bind(identity.id, key).first<{ projectId: string; productId: string; requestHash: string }>();
+        if (!prior) return null;
+        return prior.projectId === projectId && prior.requestHash === hash ? json({ projectId, productId: prior.productId, replayed: true }) : json({ error: "Idempotency key was used for a different handoff" }, 409);
+      };
+      const prior = await replay(); if (prior) return prior;
+      const production = env.ENV?.toLowerCase() === "production" || env.ENVIRONMENT?.toLowerCase() === "production";
+      if (production && !identity.sessionId) return json({ error: "A Governor session is required" }, 503);
+      const project = await env.DB.prepare("SELECT id FROM orchestration_projects WHERE id=? AND actor=? AND module='max-games' AND status='completed'")
+        .bind(projectId, identity.id).first();
+      if (!project) return json({ error: "An owned, completed MAX-GAMES project is required" }, 409);
+      if (!env.FACTORY_ACTOR) return json({ error: "Factory actor is unavailable" }, 503);
+      const productId = crypto.randomUUID(), now = new Date().toISOString();
+      try {
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO products(id,name,description,division_id,stage) VALUES (?,?,?,'max-games','Idea')").bind(productId,name,description),
+          env.DB.prepare("INSERT INTO project_factory_handoffs(project_id,product_id,actor,request_key,request_hash,created_at) VALUES(?,?,?,?,?,?)").bind(projectId,productId,identity.id,key,hash,now),
+          env.DB.prepare("INSERT INTO activity(id,product_id,title,department) VALUES(?,?,?,'STRAT')").bind(crypto.randomUUID(),productId,`${name} entered the intake queue from a reviewed project`),
+          env.DB.prepare(`INSERT INTO orchestration_events(id,project_id,step_id,event_type,actor,correlation_id,details,created_at)
+            SELECT ?,id,NULL,'factory_handoff',?,correlation_id,json_object('productId',?),? FROM orchestration_projects WHERE id=?`)
+            .bind(crypto.randomUUID(),identity.id,productId,now,projectId),
+        ]);
+      } catch {
+        const concurrent = await replay(); if (concurrent) return concurrent;
+        return json({ error: "Project handoff is unavailable or already exists" }, 409);
+      }
+      // Existing scheduled reconciliation repairs an interrupted actor activation.
+      try { await env.FACTORY_ACTOR.get(env.FACTORY_ACTOR.idFromName(productId)).fetch("https://factory.internal/run", { method: "POST", body: JSON.stringify({ productId }) }); } catch { /* Idea remains queued for reconciliation. */ }
+      return json({ projectId, productId, replayed: false }, 201);
     }
     if (match && request.method === "POST" && match[2] === "cancel") {
       let body: Record<string, unknown>;

@@ -4,9 +4,41 @@
 
 ## Grand aim
 
-Deliver MAX-SPORTS, MAX-GAMES and the Marketplace as connected production experiences within the Umbrella and MAX ecosystem. Each has its own page or entry point, with Portal-OS as the control and navigation surface and BEEMAX coordinating authorized work. MAX-SPORTS supplies sports intelligence; MAX-GAMES makes supported simulations interactive; the Marketplace is the storefront, gallery and showcase for digital work across the ecosystem.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:9027b5d6ebaf3c1e757723960ca0a448951c9c41b89108032e5357989f111aae -->
+
+Deliver MAX-SPORTS, MAX-GAMES and the Marketplace as connected production experiences within the Umbrella and MAX ecosystem. Each has its own page or entry point, with Portal-OS as the control and navigation surface and BEEMAX coordinating authorized work. MAX-SPORTS supplies sports intelligence; MAX-GAMES makes supported simulations interactive; the Marketplace is the storefront, gallery and showcase for digital work across the ecosystem. The [Marketplace Portal architecture](max-marketplace-portal.md) records the proposed storefront areas, access and delivery requirements.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:5ecadc7f78bf4067575855095ec0402efd86efb378c1cbf0bbd5093f74c62383 -->
 
 This is a target, not a statement that the products or every MAX module are implemented or deployed. The owner has asked for the completion of the three experiences for the first production release. Which advanced capabilities across their V1–V4 roadmaps must be complete at that release still needs to be confirmed; this document does not exclude them.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:994c59db6a96563cefed020889437fc6270e9631b1c332788e491203fb7a5fbd -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:bfe338d1eec7463bac60dc375af62cdbd68f0fd13a8b879157bfbd809b91294f -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:9e7bbcceecc0718f9aea149950b7de61e15e70a4a4a570403fbe8d05a7470e78 -->
+
+The creation goal is for the owner to develop games and apps through Portal-OS1 and BEEMAX with specialist ICVs, and present finished work through MAX-GAMES and the Marketplace. Research, analysis, writing and review have supervised project foundations; game and app building, QA and publication require connected and verified executors. Additional specialist capabilities remain targets until implemented and tested. The [Games Lane proposal](max-games-lane.md) records the seven branches and 70 proposed areas without treating them as implemented ICVs. The [proposed production pipeline](max-games-production-pipeline.md) maps web and mobile targets while preserving the current Portal stack and development constraints. The [MAX-GAME-ORCHESTRATOR proposal](max-game-orchestrator-v2.md) records the specialist team, Selene & The Wanderer concept and ten-stage product lifecycle.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Intended connections
 
@@ -30,7 +62,14 @@ This is a target, not a statement that the products or every MAX module are impl
 
 - [Ecosystem roadmap](max-sovereign-roadmap.md) and [tracker](max-ecosystem-tracker.md).
 - [Sports OS V1–V3](max-sports-roadmap.md) and [proposed intelligence-access tiers](max-sports-pricing-plan.md).
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:97e120fbc153f3f7ed1b29d2e87ebee3b501456dd6416cfec614e5599ca67fe6 -->
+
 - [MAX-SPORTS implementation architecture](max-sports-implementation.md).
+- [Shared engine architecture](max-shared-engine-architecture.md) for MAX-GAMES, MAX-SPORTS and future domains.
+
+<!-- /coderabbit-ai-generated:v1 -->
 <!-- coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:3b047ea67541b932c6f2328e1dc02dc1de5764ee9e4d296373823b735bb01b2b -->

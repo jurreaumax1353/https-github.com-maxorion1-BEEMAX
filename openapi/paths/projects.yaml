@@ -547,3 +547,54 @@ retry:
           application/json:
             schema:
               $ref: ../openapi.yaml#/components/schemas/Project
+factoryHandoff:
+  post:
+    summary: Send an owned reviewed MAX-GAMES project to Product Factory
+    description: Records the reviewed project link and submitted brief. This does not create a build or approve publication.
+    operationId: handoffProjectToFactory
+    tags: [Projects]
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-contract-test: { path: /projects/example/factory-handoff, status: 400 }
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema: { type: string }
+      - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [name, description]
+            properties:
+              name: { type: string, minLength: 2, maxLength: 120 }
+              description: { type: string, minLength: 20, maxLength: 4000 }
+          example: { name: Example game, description: A fictional interactive game with a documented brief. }
+    responses:
+      '200':
+        description: Identical handoff replayed.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/projects.yaml#/FactoryHandoffResponse' }
+      '201':
+        description: Product intake recorded.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/projects.yaml#/FactoryHandoffResponse' }
+      '400':
+        description: Invalid brief or idempotency key.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/ApiError }
+      '401': { $ref: ../openapi.yaml#/components/responses/Unauthorized }
+      '403':
+        description: Governor permission required.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/AuthorizationError }
+      '409': { description: Project is not eligible or handoff conflicts. }
+      '503': { description: Factory or session is unavailable. }

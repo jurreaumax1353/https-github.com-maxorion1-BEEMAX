@@ -34,6 +34,14 @@ Project:
     - type: object
       required: [steps, dependencies, events]
       properties:
+        factoryHandoff:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [productId, createdAt]
+              properties:
+                productId: { type: string }
+                createdAt: { type: string, format: date-time }
         steps:
           type: array
           items: { $ref: '#/ProjectStep' }
@@ -106,3 +114,10 @@ ProjectCancelRequest:
   required: [reason]
   properties:
     reason: { type: string, minLength: 1, maxLength: 500 }
+FactoryHandoffResponse:
+  type: object
+  required: [projectId, productId, replayed]
+  properties:
+    projectId: { type: string }
+    productId: { type: string }
+    replayed: { type: boolean }

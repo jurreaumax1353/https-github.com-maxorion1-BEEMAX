@@ -10,11 +10,35 @@ A Governor may create a plan and start it. Each result enters review. A Governor
 
 <!-- coderabbit-ai-generated-section:v1:a9f8f1a6c6ccfb22ae4ff02e5e24f3f0de69f1e4f01d627e9523b11714c172c0 -->
 
-Mission Control creates a four-step research, analysis, writing and review plan for the selected domain. BEEMAX can queue the same plan after confirmation for an explicit command such as `Create MAX-GAMES project: Project Atlas`; execution starts separately in Mission Control. The API also accepts other explicit acyclic graphs. The system does not automatically decompose arbitrary goals or build a complete product.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b96dcd8aebbc4a986c1dcf1e0b429515a53159e12512c287dd453242ce43f647 -->
+
+Mission Control creates a four-step research, analysis, writing and review plan for the selected domain. <!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:45571919b14914fee533610cceb629d7cb6f87f212b0110a8c9cbf8fa89d3bdd -->
+
+For MAX-GAMES it also offers an eight-step planning project: intake, market evidence assessment, requirements, experience design, architecture, implementation plan, quality and compliance plan, and review. Market assessment must identify missing evidence; it is not proof of market validation.
+
+<!-- /coderabbit-ai-generated:v1 --> These are drafts from the existing analysis, writing and review ICVs, not game-building or compliance executors; each output needs Governor review. BEEMAX can queue the four-step plan after confirmation for an explicit command such as `Create MAX-GAMES project: Project Atlas`; execution starts separately in Mission Control. The API also accepts other explicit acyclic graphs. The system does not automatically decompose arbitrary goals or build a complete product.
 
 <!-- /coderabbit-ai-generated:v1 -->
 
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:e6b097d77a88a50f398275230a4a92b7488f65c0fd8130e31d2926f0ac1bc25d -->
+
+## MAX-GAMES factory handoff
+
+A Governor may send an owned, completed and approved MAX-GAMES project to Product Factory by submitting a product name and brief in Mission Control. One atomic D1 transaction creates the Idea, its project link, activity and a project event; retries with the same key replay the link. A different handoff cannot replace it. The existing factory actor starts the intake, with scheduled reconciliation if activation is interrupted.
+
+The project review remains a review of project outputs. The submitted brief is the product's scope; the handoff does not prove that the generated work satisfies it, create a game, or grant publication approval. Factory Build, QA and Package still need a trusted executor and real evidence. Publishing still needs the existing release approval and configured publisher. Migration 0040 adds the link and refuses rollback while handoffs remain.
+
 ## Required services
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated:v1 -->
 
