@@ -1,12 +1,15 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { api } from "../api/client";
 import { useApi } from "../hooks/useApi";
 import { AsyncState } from "../components/AsyncState";
 import type { revenueScenarios } from "../../../../portal-os/universe";
 import { money } from "../types";
+import { useGovernor } from "../layouts/GovernorLayout";
+import { useTabDraft } from "../hooks/useTabDraft";
 export default function Forecasting() {
-  const [growth, setGrowth] = useState(0);
-  const [months, setMonths] = useState(3);
+  const { actorId } = useGovernor();
+  const [growth, setGrowth, growthFailed] = useTabDraft(`staff:${actorId}`, "forecast-growth", 0, (value): value is number => typeof value === "number" && Number.isFinite(value) && value >= -20 && value <= 30);
+  const [months, setMonths, monthsFailed] = useTabDraft(`staff:${actorId}`, "forecast-months", 3, (value): value is number => typeof value === "number" && [3, 6, 12].includes(value));
   const load = useCallback(
     (signal: AbortSignal) =>
       api<ReturnType<typeof revenueScenarios>>(
@@ -52,6 +55,7 @@ export default function Forecasting() {
         </label>
       </div>
       <AsyncState {...state} retry={state.reload} />
+      {(growthFailed || monthsFailed) && <p role="alert">Draft recovery is unavailable in this browser.</p>}
       {state.data && (
         <>
           <div className="portfolio-summary">

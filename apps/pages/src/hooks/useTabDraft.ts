@@ -25,3 +25,4 @@ export function useTabDraft<T>(scope: string, name: string, initial: T, valid: (
 
 export const isString = (value: unknown): value is string => typeof value === "string";
 export const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
+export const isStringMap = (value: unknown): value is Record<string, string> => !!value && typeof value === "object" && !Array.isArray(value) && Object.values(value).every(isString);

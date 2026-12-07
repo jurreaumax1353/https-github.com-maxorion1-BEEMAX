@@ -3,11 +3,13 @@ import { API_URL, api } from "../../../api/client";
 import { AsyncState } from "../../../components/AsyncState";
 import { useApi } from "../../../hooks/useApi";
 import { useGovernor } from "../../../layouts/GovernorLayout";
+import { isString, useTabDraft } from "../../../hooks/useTabDraft";
 
 export interface SecurityAlert { id: string; category: string; severity: string; status: string; count: number; eventCount: number; threshold: number; lastSeen: string; assignedTo: string | null }
 export function SecurityAlertOperations({ alerts, reload }: { alerts: SecurityAlert[]; reload: () => void }) {
-  const [notes, setNotes] = useState("");
-  const [assignee, setAssignee] = useState("governor");
+  const { actorId } = useGovernor();
+  const [notes, setNotes, notesFailed] = useTabDraft(`staff:${actorId}`, "security-alert-notes", "", isString);
+  const [assignee, setAssignee, assigneeFailed] = useTabDraft(`staff:${actorId}`, "security-alert-assignee", "governor", isString);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function action(id: string, operation: string) {
@@ -23,6 +25,7 @@ export function SecurityAlertOperations({ alerts, reload }: { alerts: SecurityAl
     <label>Notes <input value={notes} maxLength={5000} onChange={(event) => setNotes(event.target.value)} /></label>{" "}
     <label>Assign to staff ID <input value={assignee} maxLength={120} onChange={(event) => setAssignee(event.target.value)} /></label>
     {error && <p role="alert">{error}</p>}
+    {(notesFailed || assigneeFailed) && <p role="alert">Draft recovery is unavailable in this browser.</p>}
     {alerts.length ? alerts.map((alert) => <div key={alert.id}><p>{alert.lastSeen} · {alert.severity} · {alert.category} · {alert.status} · {alert.eventCount} events, {alert.count} occurrences · assigned: {alert.assignedTo ?? "none"}</p>
       {alert.status === "open" && <button disabled={busy || notes.length > 1000} onClick={() => void action(alert.id, "acknowledge")}>Acknowledge</button>}{" "}
       {(alert.status === "acknowledged" || alert.status === "investigating") && <button disabled={busy || !assignee.trim() || notes.length > 1000} onClick={() => void action(alert.id, "assign")}>Assign</button>}{" "}

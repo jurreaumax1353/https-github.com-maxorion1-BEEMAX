@@ -1,20 +1,23 @@
 import { useCallback, useState } from "react";
 import { api } from "../api/client";
 import { useApi } from "../hooks/useApi";
+import { isStringMap, useTabDraft } from "../hooks/useTabDraft";
+import { useGovernor } from "../layouts/GovernorLayout";
 
 type Submission = { id: string; title: string; summary: string; category: string; priceMinor: number; fileName: string; fileBytes: number; contentSha256: string; status: string; reviewNote: string | null };
 
 export function SellerReview() {
+  const { actorId } = useGovernor();
   const load = useCallback((signal?: AbortSignal) => api<{ items: Submission[] }>("/api/marketplace/submissions", { signal }), []);
   const state = useApi(load);
-  const [note, setNote] = useState<Record<string, string>>({});
+  const [note, setNote, noteFailed] = useTabDraft<Record<string, string>>(`staff:${actorId}`, "seller-review-notes", {}, isStringMap);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   async function decide(id: string, action: "approve" | "reject") {
     setBusy(true); setMessage("");
     try {
       await api(`/api/marketplace/submissions/${id}/${action}`, { method: "POST", body: JSON.stringify({ note: note[id] ?? "" }) });
-      setMessage("Review recorded. This does not publish the listing."); state.reload();
+      setNote(current => { const next = { ...current }; delete next[id]; return next; }); setMessage("Review recorded. This does not publish the listing."); state.reload();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Review failed"); }
     finally { setBusy(false); }
   }
@@ -45,5 +48,6 @@ export function SellerReview() {
         <button disabled={busy} onClick={() => void decide(item.id, "reject")}>Reject</button></div> : <p>{item.reviewNote}</p>}
     </article>)}
     {message && <p role="status">{message}</p>}
+    {noteFailed && <p role="alert">Draft recovery is unavailable in this browser.</p>}
   </section>;
 }

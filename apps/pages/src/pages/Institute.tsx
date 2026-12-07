@@ -7,7 +7,7 @@ import { useApi } from "../hooks/useApi";
 import { AsyncState } from "../components/AsyncState";
 import { RefreshControl } from "../components/RefreshControl";
 import { useGovernor } from "../layouts/GovernorLayout";
-import { isString, useTabDraft } from "../hooks/useTabDraft";
+import { isString, isStringMap, useTabDraft } from "../hooks/useTabDraft";
 import {
   registries,
   divisions,
@@ -76,7 +76,9 @@ export default function Institute() {
   const [history, setHistory] = useState<unknown>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [reason, setReason] = useState("");
+  const [reasons, setReasons, reasonsFailed] = useTabDraft<Record<string, string>>(scope, "institute-decision-reasons", {}, isStringMap);
+  const reason = selected ? reasons[`${selected.id}:${selected.version}`] ?? "" : "";
+  const setReason = (value: string) => { if (selected) setReasons(current => ({ ...current, [`${selected.id}:${selected.version}`]: value })); };
   const [review, setReview] = useState<Review | null>(null);
   const [title, setTitle, titleFailed] = useTabDraft(scope, "institute-title", "", isString),
     [owner, setOwner, ownerFailed] = useTabDraft(scope, "institute-owner", "", isString),
@@ -467,6 +469,7 @@ export default function Institute() {
       {governor && registry === "simulation" && (
         <SimulationRegistration onChange={refresh} />
       )}
+      {reasonsFailed && <p role="alert">Draft recovery is unavailable in this browser.</p>}
       <SubstrateRecovery selected={selected} onChange={refresh} />
       <section className="panel">
         <h2>Provider operations</h2>
