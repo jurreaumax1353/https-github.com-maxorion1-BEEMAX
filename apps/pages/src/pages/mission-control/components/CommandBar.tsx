@@ -4,11 +4,12 @@ import { api } from "../../../api/client";
 import { useGovernor } from "../../../layouts/GovernorLayout";
 import { createWorkflow } from "../../../api/workflows";
 import type { RouteResult } from "../types";
+import { isString, useTabDraft } from "../../../hooks/useTabDraft";
 
 export function CommandBar() {
-  const { role } = useGovernor();
+  const { role, actorId } = useGovernor();
   const navigate = useNavigate();
-  const [message, setMessage] = useState("");
+  const [message, setMessage, storageFailed] = useTabDraft(`staff:${actorId}`, "mission-command", "", isString);
   const [result, setResult] = useState<RouteResult | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -20,7 +21,7 @@ export function CommandBar() {
   }
   async function createDraft() {
     setError(""); setLoading(true);
-    try { const workflow = await createWorkflow(message); navigate(`/mission-control/history/${encodeURIComponent(workflow.workflowId)}`); }
+    try { const workflow = await createWorkflow(message); setMessage(""); navigate(`/mission-control/history/${encodeURIComponent(workflow.workflowId)}`); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to create workflow"); }
     finally { setLoading(false); }
   }
@@ -31,6 +32,7 @@ export function CommandBar() {
       <button disabled={loading || !message.trim()}>{loading ? "Routing…" : "Preview route"}</button></form>
       : <p>Route preview requires Governor access.</p>}
     {error && <p role="alert">{error}</p>}
+    {storageFailed && <p role="alert">Draft recovery is unavailable in this browser.</p>}
     {result && <div aria-live="polite">{result.data.routing
       ? <><p>Proposed: {result.data.intent?.action} → {result.data.routing.target_module} → {result.data.routing.target_icv.join(", ")} → {result.data.routing.workflow}.</p>
         <button type="button" disabled={loading} onClick={() => void createDraft()}>Create draft workflow</button></>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import { useNavigate } from "react-router-dom";
 
 export const STUDIO_TRANSFER_KEY = "max-art-studio-transfer";
+const CANVAS_DRAFT_KEY = "max-art-studio-canvas-v1";
 const WIDTH = 640;
 const HEIGHT = 480;
 const MAX_UPLOAD_BYTES = 131072;
@@ -19,14 +20,34 @@ export function ArtStudio() {
   const [message, setMessage] = useState("");
   const [keyboardPoint, setKeyboardPoint] = useState<Point>({ x: WIDTH / 2, y: HEIGHT / 2 });
   const [focused, setFocused] = useState(false);
+  const [restoring, setRestoring] = useState(true);
+  const ready = useRef(false);
   const navigate = useNavigate();
 
   useEffect(() => {
     const ctx = canvasRef.current?.getContext("2d");
-    if (!ctx) { setMessage("Your browser cannot open the drawing canvas."); return; }
+    if (!ctx) { setMessage("Your browser cannot open the drawing canvas."); setRestoring(false); return; }
+    let cancelled = false;
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    try {
+      const saved = sessionStorage.getItem(CANVAS_DRAFT_KEY);
+      if (saved?.startsWith("data:image/png;base64,")) {
+        const image = new Image();
+        image.onload = () => { if (!cancelled) { ctx.drawImage(image, 0, 0, WIDTH, HEIGHT); ready.current = true; setRestoring(false); } };
+        image.onerror = () => { if (!cancelled) { ready.current = true; setRestoring(false); setMessage("The saved canvas could not be restored."); } };
+        image.src = saved;
+      } else { ready.current = true; setRestoring(false); }
+    } catch { ready.current = true; setRestoring(false); setMessage("Canvas recovery is unavailable in this browser."); }
+    const saveOnExit = () => { if (ready.current) saveCanvas(); };
+    window.addEventListener("pagehide", saveOnExit);
+    return () => { cancelled = true; ready.current = false; window.removeEventListener("pagehide", saveOnExit); };
   }, []);
+
+  function saveCanvas() {
+    try { if (canvasRef.current) sessionStorage.setItem(CANVAS_DRAFT_KEY, canvasRef.current.toDataURL("image/png")); }
+    catch { setMessage("Canvas recovery is unavailable or storage is full. Download your artwork before reloading."); }
+  }
 
   function remember() {
     const ctx = canvasRef.current?.getContext("2d");
@@ -56,7 +77,7 @@ export function ArtStudio() {
     return { x: Math.max(0, Math.min(WIDTH, (event.clientX - rect.left) * WIDTH / rect.width)), y: Math.max(0, Math.min(HEIGHT, (event.clientY - rect.top) * HEIGHT / rect.height)) };
   }
   function start(event: PointerEvent<HTMLCanvasElement>) {
-    if (activePointer.current !== null || (event.pointerType === "mouse" && event.button !== 0)) return;
+    if (!ready.current || activePointer.current !== null || (event.pointerType === "mouse" && event.button !== 0)) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     activePointer.current = event.pointerId;
@@ -68,31 +89,36 @@ export function ArtStudio() {
     const p = point(event); draw(lastPoint.current, p); lastPoint.current = p;
   }
   function end(event: PointerEvent<HTMLCanvasElement>) {
-    if (activePointer.current === event.pointerId) activePointer.current = null;
+    if (activePointer.current === event.pointerId) { activePointer.current = null; saveCanvas(); }
   }
   function keyboard(event: KeyboardEvent<HTMLCanvasElement>) {
+    if (!ready.current) return;
     const delta: Record<string, Point> = { ArrowLeft: { x: -5, y: 0 }, ArrowRight: { x: 5, y: 0 }, ArrowUp: { x: 0, y: -5 }, ArrowDown: { x: 0, y: 5 } };
     const d = delta[event.key];
     if (d) {
       event.preventDefault();
       const next = { x: Math.max(0, Math.min(WIDTH, keyboardPoint.x + d.x)), y: Math.max(0, Math.min(HEIGHT, keyboardPoint.y + d.y)) };
-      if (event.shiftKey) { remember(); draw(keyboardPoint, next); }
+      if (event.shiftKey) { remember(); draw(keyboardPoint, next); saveCanvas(); }
       setKeyboardPoint(next);
     } else if (event.key === " " || event.key === "Enter") {
-      event.preventDefault(); remember(); draw(keyboardPoint, keyboardPoint);
+      event.preventDefault(); remember(); draw(keyboardPoint, keyboardPoint); saveCanvas();
     }
   }
   function undo() {
+    if (!ready.current) return;
     const previous = history.current.pop();
     if (previous) canvasRef.current?.getContext("2d")?.putImageData(previous, 0, 0);
     setCanUndo(history.current.length > 0);
+    saveCanvas();
   }
   function clear() {
+    if (!ready.current) return;
     const ctx = canvasRef.current?.getContext("2d");
     if (!ctx) return;
-    remember(); ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    remember(); ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, WIDTH, HEIGHT); saveCanvas();
   }
   function download() {
+    if (!ready.current) return;
     canvasRef.current?.toBlob((blob) => {
       if (!blob) { setMessage("Could not export your artwork."); return; }
       const url = URL.createObjectURL(blob);
@@ -102,6 +128,7 @@ export function ArtStudio() {
     }, "image/png");
   }
   function sendToSell() {
+    if (!ready.current) return;
     const data = canvasRef.current?.toDataURL("image/png");
     if (!data || !data.startsWith("data:image/png;base64,")) { setMessage("Could not export your artwork."); return; }
     const base64 = data.slice("data:image/png;base64,".length);
@@ -121,13 +148,13 @@ export function ArtStudio() {
         <div className="studio-tool-buttons"><button type="button" aria-pressed={tool === "brush"} onClick={() => setTool("brush")}>✎ <span>Brush</span></button><button type="button" aria-pressed={tool === "eraser"} onClick={() => setTool("eraser")}>◫ <span>Eraser</span></button></div>
         <label className="studio-field">Brush colour <input type="color" value={color} onChange={e => setColor(e.target.value)} /></label>
         <label className="studio-field">Size <span>{size} px</span><input type="range" min="1" max="50" value={size} onChange={e => setSize(Number(e.target.value))} /></label>
-        <div className="studio-tool-buttons"><button type="button" onClick={undo} disabled={!canUndo}>Undo</button><button type="button" onClick={clear}>Clear canvas</button></div>
-        <p>Your work stays in this tab until you download or submit it. Leaving the studio clears the canvas.</p>
+        <div className="studio-tool-buttons"><button type="button" onClick={undo} disabled={restoring || !canUndo}>Undo</button><button type="button" onClick={clear} disabled={restoring}>Clear canvas</button></div>
+        <p>Your canvas is saved in this tab for reload recovery. Download it to keep it after closing the tab.</p>
       </aside>
       <section className="studio-workspace" aria-label="Drawing workspace">
-        <div className="studio-workspace-top"><div><strong>Untitled canvas</strong><span>640 × 480 · PNG</span></div><span>✳ MAKE IT YOURS</span></div>
+        <div className="studio-workspace-top"><div><strong>Untitled canvas</strong><span>{restoring ? "Restoring canvas…" : "640 × 480 · PNG"}</span></div><span>✳ MAKE IT YOURS</span></div>
         <div className="studio-canvas-wrap"><canvas ref={canvasRef} width={WIDTH} height={HEIGHT} tabIndex={0} aria-label="Drawing canvas. Use arrow keys to move, Shift and arrow keys to draw, or Space to make a mark." onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onKeyDown={keyboard} onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} />{focused && <span aria-hidden="true" className="studio-cursor" style={{ left: `${keyboardPoint.x / WIDTH * 100}%`, top: `${keyboardPoint.y / HEIGHT * 100}%` }} />}</div>
-        <div className="studio-workspace-bottom"><span>Draw with your mouse, touch or keyboard.</span><div><button type="button" onClick={download}>Download PNG</button><button className="primary" type="button" onClick={sendToSell}>Prepare for review ↗</button></div></div>
+        <div className="studio-workspace-bottom"><span>Draw with your mouse, touch or keyboard.</span><div><button type="button" onClick={download} disabled={restoring}>Download PNG</button><button className="primary" type="button" onClick={sendToSell} disabled={restoring}>Prepare for review ↗</button></div></div>
         {message && <p className="notice" role="status">{message}</p>}
       </section>
     </div>

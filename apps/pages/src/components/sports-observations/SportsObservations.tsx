@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { api } from "../../api/client";
 import { useApi } from "../../hooks/useApi";
 import { useGovernor } from "../../layouts/GovernorLayout";
 import "./sports-observations.css";
+import { useTabDraft } from "../../hooks/useTabDraft";
 
 interface Observation {
   id: string; league: string; gameDate: string; homeTeam: string; awayTeam: string;
@@ -13,16 +14,18 @@ const empty: Form = { league: "NFL", gameDate: "", homeTeam: "", awayTeam: "", h
 const load = (signal: AbortSignal) => api<{ items: Observation[] }>("/api/sports/observations", { signal });
 
 export function SportsObservations() {
-  const { role } = useGovernor();
+  const { role, actorId } = useGovernor();
   const data = useApi(load);
-  const [form, setForm] = useState<Form>(empty);
+  const validForm = (value: unknown): value is Form => !!value && typeof value === "object" && Object.keys(empty).every(key => typeof (value as Record<string, unknown>)[key] === "string");
+  const [form, setForm, formFailed] = useTabDraft(`staff:${actorId}`, "sports-observation-form", empty, validForm);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const key = useRef<string | null>(null);
+  const isKey = (value: unknown): value is string | null => value === null || (typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value));
+  const [key, setKey, keyFailed] = useTabDraft<string | null>(`staff:${actorId}`, "sports-observation-key", null, isKey);
   function change(field: keyof Form, value: string) {
     setForm((previous) => ({ ...previous, [field]: value }));
-    key.current = null;
+    setKey(null);
     setError("");
     setNotice("");
   }
@@ -31,15 +34,16 @@ export function SportsObservations() {
     setBusy(true);
     setError("");
     setNotice("");
-    key.current ??= crypto.randomUUID();
+    const requestKey = key ?? crypto.randomUUID();
+    setKey(requestKey);
     try {
       const result = await api<{ observation: Observation; replayed: boolean }>("/api/sports/observations", {
-        method: "POST", headers: { "Idempotency-Key": key.current },
+        method: "POST", headers: { "Idempotency-Key": requestKey },
         body: JSON.stringify({ ...form, homeScore: Number(form.homeScore), awayScore: Number(form.awayScore) }),
       });
       setNotice(result.replayed ? "Existing record recovered." : "Game recorded.");
       setForm(empty);
-      key.current = null;
+      setKey(null);
       data.reload();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to record the game.");
@@ -63,6 +67,7 @@ export function SportsObservations() {
       <button className="primary" type="submit" disabled={busy}>{busy ? "Recording…" : "Record final score"}</button>
     </form>}
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+    {(formFailed || keyFailed) && <p role="alert">Draft recovery is unavailable in this browser. Check recorded games before retrying after a reload.</p>}
     <div className="sports-observations__history"><h3>Your game records</h3><p>Up to 25 games, ordered by game date. Visible only to your staff identity.</p>
       {data.loading && <p role="status">Loading game records…</p>}
       {data.error && <p role="alert">Unable to load game records: {data.error} <button type="button" onClick={data.reload}>Try again</button></p>}

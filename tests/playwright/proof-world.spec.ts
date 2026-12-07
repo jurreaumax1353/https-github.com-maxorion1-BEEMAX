@@ -6,6 +6,9 @@ test("creates and restores a world with its guide memory and time", async ({ pag
   const worldName = `Test world ${Date.now()}`;
   await lab.getByLabel("World name").fill(worldName);
   await lab.getByLabel("Player name").fill("Explorer");
+  await page.reload();
+  await expect(lab.getByLabel("World name")).toHaveValue(worldName);
+  await expect(lab.getByLabel("Player name")).toHaveValue("Explorer");
   await lab.getByRole("button", { name: "Create world" }).click();
   await expect(lab.getByText("World hour:")).toContainText("8");
   await lab.getByRole("button", { name: "Help guide" }).click();

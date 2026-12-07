@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { api } from "../api/client";
 import { divisions } from "../../../../uss/contracts";
+import { useGovernor } from "../layouts/GovernorLayout";
+import { useTabDraft } from "../hooks/useTabDraft";
 export function SimulationRegistration({ onChange }: { onChange: () => void }) {
+  const { actorId } = useGovernor();
+  const validDraft = (value: unknown): value is Record<string, string> => !!value && typeof value === "object" && !Array.isArray(value) && Object.values(value).every(v => typeof v === "string");
+  const [draft, setDraft, storageFailed] = useTabDraft<Record<string, string>>(`staff:${actorId}`, "simulation-registration", {}, validDraft);
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   return (
@@ -12,7 +17,9 @@ export function SimulationRegistration({ onChange }: { onChange: () => void }) {
         replay evidence remain attached to a stable identity.
       </p>
       {error && <p role="alert">{error}</p>}
+      {storageFailed && <p role="alert">Draft recovery is unavailable in this browser.</p>}
       <form
+        onChange={(event) => { const field = event.target; if ((field instanceof HTMLInputElement || field instanceof HTMLSelectElement) && field.name) setDraft(previous => ({ ...previous, [field.name]: field.value })); }}
         onSubmit={(e) => {
           e.preventDefault();
           const data = new FormData(e.currentTarget);
@@ -65,18 +72,18 @@ export function SimulationRegistration({ onChange }: { onChange: () => void }) {
               <label htmlFor={`sim-${name}`}>
                 {name[0].toUpperCase() + name.slice(1)}
               </label>
-              <input id={`sim-${name}`} name={name} required maxLength={200} />
+              <input id={`sim-${name}`} name={name} defaultValue={draft[name] ?? ""} required maxLength={200} />
             </div>
           ),
         )}
         <label htmlFor="sim-division">Division</label>
-        <select id="sim-division" name="division">
+        <select id="sim-division" name="division" defaultValue={draft.division}>
           {divisions.map((d) => (
             <option key={d}>{d}</option>
           ))}
         </select>
         <label htmlFor="sim-type">Model domain</label>
-        <select id="sim-type" name="modelType">
+        <select id="sim-type" name="modelType" defaultValue={draft.modelType}>
           {[
             "product",
             "sports",
@@ -143,7 +150,7 @@ export function SimulationRegistration({ onChange }: { onChange: () => void }) {
               step={field.step}
               min={"min" in field ? field.min : undefined}
               max={"max" in field ? field.max : undefined}
-              defaultValue={field.value}
+              defaultValue={draft[field.name] ?? field.value}
               required
             />
           </div>

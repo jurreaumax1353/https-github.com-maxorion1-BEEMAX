@@ -4,11 +4,12 @@ import { useApi } from "../hooks/useApi";
 import { AsyncState } from "../components/AsyncState";
 import { API_URL } from "../api/client";
 import { useGovernor } from "../layouts/GovernorLayout";
+import { isString, useTabDraft } from "../hooks/useTabDraft";
 export default function Settings() {
-  const { token, setToken, role } = useGovernor();
+  const { token, setToken, role, actorId } = useGovernor();
   const [draft, setDraft] = useState(token);
   const divisions = useApi(getDivisions);
-  const [divisionName, setDivisionName] = useState("");
+  const [divisionName, setDivisionName, divisionDraftFailed] = useTabDraft(`staff:${actorId}`, "settings-division", "", isString);
   const [divisionError, setDivisionError] = useState("");
   const [creating, setCreating] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -80,6 +81,7 @@ export default function Settings() {
       </section>
       <section className="panel settings-panel division-settings">
         <h2>Divisions</h2>
+        {divisionDraftFailed && <p role="alert">Draft recovery is unavailable in this browser.</p>}
         <p className="muted">
           Your ecosystem can grow. Add a division to make it available for
           product intake and portfolio management.
