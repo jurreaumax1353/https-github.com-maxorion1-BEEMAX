@@ -50,4 +50,11 @@ test("reopens saved chat and sources, continues it, and starts a new conversatio
   await hud.getByRole("button", { name: /Earlier conversation/ }).click();
   await expect(hud.getByText("Hello there")).toBeVisible();
   await expect(hud.getByText("Synthetic response").first()).toBeVisible();
+  await hud.getByLabel("Ask BEEMAX").fill("Unsent draft survives reload");
+  await hud.getByLabel("Game ID").fill("saved-tool-game");
+  await page.reload();
+  await expect(hud.getByText("Conversation ready")).toBeVisible();
+  await expect(hud.getByText("Earlier question")).toBeVisible();
+  await expect(hud.getByLabel("Ask BEEMAX")).toHaveValue("Unsent draft survives reload");
+  await expect(hud.getByLabel("Game ID")).toHaveValue("saved-tool-game");
 });

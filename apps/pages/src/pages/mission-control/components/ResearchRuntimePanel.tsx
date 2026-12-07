@@ -1,16 +1,23 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { completeResearch, getResearchRuntime, startResearchDemonstration } from "../../../api/workflows";
 import { AsyncState } from "../../../components/AsyncState";
 import { useApi } from "../../../hooks/useApi";
 import type { Workflow } from "../../../../../../runtime/workflow-engine/types";
+import { useGovernor } from "../../../layouts/GovernorLayout";
+import { useTabDraft } from "../../../hooks/useTabDraft";
+
+type ReviewDraft = { text: string; key: string };
+const validDrafts = (value: unknown): value is Record<string, ReviewDraft> => !!value && typeof value === "object" && !Array.isArray(value) && Object.values(value).every(item => !!item && typeof item === "object" && typeof (item as ReviewDraft).text === "string" && typeof (item as ReviewDraft).key === "string");
 
 export function ResearchRuntimePanel({ workflow, reloadWorkflow }: { workflow: Workflow; reloadWorkflow: () => void }) {
+  const { actorId } = useGovernor();
   const load = useCallback((signal: AbortSignal) => getResearchRuntime(workflow.workflowId, signal), [workflow.workflowId]);
   const runtime = useApi(load, 10000);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [review, setReview] = useState("");
-  const reviewKey = useRef(crypto.randomUUID());
+  const [drafts, setDrafts, draftsFailed] = useTabDraft<Record<string, ReviewDraft>>(`staff:${actorId}`, "research-review-drafts", {}, validDrafts);
+  const draft = drafts[workflow.workflowId] ?? { text: "", key: "" };
+  const review = draft.text;
   const data = runtime.data;
   const active = data?.assignments.find((item) => ["assigned", "accepted", "running"].includes(item.status));
   const nextMode = data?.nextExecutionMode === undefined ? data?.executionMode : data.nextExecutionMode;
@@ -27,7 +34,9 @@ export function ResearchRuntimePanel({ workflow, reloadWorkflow }: { workflow: W
   async function complete() {
     if (!review.trim()) return;
     setBusy(true); setError("");
-    try { await completeResearch(workflow.workflowId, reviewKey.current, review.trim()); runtime.reload(); reloadWorkflow(); }
+    const requestKey = draft.key || crypto.randomUUID();
+    setDrafts(current => ({ ...current, [workflow.workflowId]: { text: review, key: requestKey } }));
+    try { await completeResearch(workflow.workflowId, requestKey, review.trim()); setDrafts(current => { const next = { ...current }; delete next[workflow.workflowId]; return next; }); runtime.reload(); reloadWorkflow(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Review failed"); }
     finally { setBusy(false); }
   }
@@ -59,11 +68,12 @@ export function ResearchRuntimePanel({ workflow, reloadWorkflow }: { workflow: W
             ? <p>Research execution mode is invalid. Review the runtime configuration.</p>
             : <button disabled={busy || active?.status === "running"} onClick={() => void start()}>{nextMode === "demonstration" ? "Run demonstration" : "Run research"}</button>)}
       {data.result && <div><h3>Result available</h3><p>{data.result.summary}</p><pre>{JSON.stringify(data.result.payload, null, 2)}</pre></div>}
-      {workflow.status === "review" && data.result && <div><label>Review note <input maxLength={500} value={review} onChange={(event) => { setReview(event.target.value); reviewKey.current = crypto.randomUUID(); }} /></label>{" "}
+      {workflow.status === "review" && data.result && <div><label>Review note <input maxLength={500} value={review} onChange={(event) => { const text = event.target.value; setDrafts(current => ({ ...current, [workflow.workflowId]: { text, key: crypto.randomUUID() } })); }} /></label>{" "}
         <button disabled={busy || !review.trim()} onClick={() => void complete()}>Complete reviewed workflow</button></div>}
       <h3>Runtime events</h3>
       {data.events.length === 0 ? <p>No runtime events recorded.</p> : <ol>{data.events.map((event) => <li key={event.id}>{event.created_at} · {event.event_type} · {event.severity} · {event.actor} · {event.correlation_id}</li>)}</ol>}
     </>}
     {error && <p role="alert">{error}</p>}
+    {draftsFailed && <p role="alert">Draft recovery is unavailable. Check the workflow before retrying after a reload.</p>}
   </section>;
 }

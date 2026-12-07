@@ -4,14 +4,19 @@ import { getWorkflowDetail, workflowAction } from "../../api/workflows";
 import { AsyncState } from "../../components/AsyncState";
 import { useApi } from "../../hooks/useApi";
 import { ResearchRuntimePanel } from "./components/ResearchRuntimePanel";
+import { useGovernor } from "../../layouts/GovernorLayout";
+import { isStringMap, useTabDraft } from "../../hooks/useTabDraft";
 
 export default function HistoricalWorkflowDetailView() {
   const { workflowId = "" } = useParams();
+  const { actorId } = useGovernor();
   const load = useCallback((signal: AbortSignal) => getWorkflowDetail(workflowId, signal), [workflowId]);
   const state = useApi(load, 15000);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [reason, setReason] = useState("");
+  const [reasons, setReasons, reasonsFailed] = useTabDraft<Record<string, string>>(`staff:${actorId}`, "workflow-requeue-reasons", {}, isStringMap);
+  const reason = reasons[workflowId] ?? "";
+  const setReason = (value: string) => setReasons(current => ({ ...current, [workflowId]: value }));
   const workflow = state.data?.workflow;
   const action = workflow?.status === "draft" ? "queue" : workflow?.status === "failed" ? "requeue"
     : workflow?.status === "queued" || workflow?.status === "running" ? "cancel"
@@ -19,7 +24,7 @@ export default function HistoricalWorkflowDetailView() {
   async function apply() {
     if (!workflow || !action) return;
     setBusy(true); setError("");
-    try { await workflowAction(workflow.workflowId, action, reason); state.reload(); }
+    try { await workflowAction(workflow.workflowId, action, reason); setReason(""); state.reload(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Action failed"); }
     finally { setBusy(false); }
   }
@@ -34,6 +39,7 @@ export default function HistoricalWorkflowDetailView() {
         {action === "requeue" && <label>Reason for requeue <input value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} /></label>}
         {action && <button disabled={busy || (action === "requeue" && !reason.trim())} onClick={() => void apply()}>{busy ? "Updating…" : `${action[0]!.toUpperCase()}${action.slice(1)} workflow`}</button>}
         {error && <p role="alert">{error}</p>}
+        {reasonsFailed && <p role="alert">Draft recovery is unavailable in this browser.</p>}
       </section>
       {workflow.type === "research" && <ResearchRuntimePanel workflow={workflow} reloadWorkflow={state.reload} />}
       <section className="panel"><h2>Transition history</h2>

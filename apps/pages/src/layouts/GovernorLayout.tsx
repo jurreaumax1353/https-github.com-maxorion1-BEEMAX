@@ -3,6 +3,7 @@ import { api, revokeStaffSession, setStaffSession, setStaffToken, type ApiError 
 import type { StaffRole as Role } from "../security/RolePolicy";
 const GovernorContext = createContext({
   token: "",
+  actorId: "",
   role: "Read Only" as Role,
   setToken: (_value: string) => {},
 });
@@ -89,7 +90,7 @@ export function GovernorLayout({ children }: { children: React.ReactNode }) {
       </main>
     );
   return (
-    <GovernorContext.Provider value={{ token: session.token, role: session.role, setToken: (token) => { if (token) void signIn(token); else void signOut(); } }}>
+    <GovernorContext.Provider value={{ token: session.token, actorId: session.id, role: session.role, setToken: (token) => { if (token) void signIn(token); else void signOut(); } }}>
       {error && <p className="notice error" role="alert">{error}</p>}
       {children}
     </GovernorContext.Provider>

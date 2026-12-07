@@ -14,6 +14,9 @@ test("compares user-entered game scores locally and clears stale results", async
   await expect(form.getByRole("heading", { name: "Example Eagles" })).toBeVisible();
   await expect(form.getByText("Earlier margin: -7 · Recent margin: +11")).toBeVisible();
   await expect(form.getByText("Change in margin: +18 points")).toBeVisible();
+  await page.reload();
+  await expect(form.getByLabel("Team name")).toHaveValue("Example Eagles");
+  await expect(form.getByText("Change in margin: +18 points")).toBeVisible();
   await form.getByLabel("Recent game: points scored").fill("27");
   await expect(form.getByText("Change in margin: +18 points")).toHaveCount(0);
   expect(requests).toEqual([]);

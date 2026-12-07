@@ -1,6 +1,7 @@
 import type { Env } from "./types";
 import { marketplaceApi, reconcilePayments } from "./marketplace";
 import { sellerApi } from "./marketplace-seller";
+import { chessReviews } from "./chess-reviews";
 import { handleWardrobeCheckout } from "./wardrobe-checkout";
 import {
   createMarketplaceDownloadGrant,
@@ -73,7 +74,7 @@ export default {
       ) {
         response = await grantFromRequest(request, env);
       } else {
-        response = await sellerApi(request, env) ?? await marketplaceApi(request, env);
+        response = await chessReviews(request, env) ?? await sellerApi(request, env) ?? await marketplaceApi(request, env);
       }
       headers.forEach((value, key) => response.headers.set(key, value));
       return response;

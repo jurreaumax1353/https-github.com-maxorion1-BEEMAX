@@ -3,6 +3,7 @@ import { expect, test } from "../fixtures";
 
 test("draws, undoes and prepares artwork for an explicit seller submission", async ({ page, baseURL }) => {
   let uploaded: Record<string, unknown> | undefined;
+  await page.route("**/api/account", route => route.fulfill({ json: { id: "synthetic-owner", name: "Synthetic" } }));
   await page.route("**/api/seller/submissions", async route => {
     if (route.request().method() === "GET") return route.fulfill({ json: { items: [], uploadsEnabled: true } });
     uploaded = route.request().postDataJSON() as Record<string, unknown>;
@@ -36,6 +37,20 @@ test("draws, undoes and prepares artwork for an explicit seller submission", asy
   expect(uploaded).toMatchObject({ title: "A sketch", category: "art", fileName: "max-art.png", rightsConfirmed: true });
   expect(uploaded?.contentBase64).toMatch(/^iVBORw0KGgo/);
   await expect(page.getByText("MAX-ART image ready for review.", { exact: false })).toHaveCount(0);
+});
+
+test("restores the canvas after reload", async ({ page, baseURL }) => {
+  await page.goto(new URL("/art/studio", baseURL).toString());
+  const canvas = page.locator("canvas");
+  await expect(page.getByRole("button", { name: "Download PNG" })).toBeEnabled();
+  await canvas.click({ position: { x: 100, y: 100 } });
+  const point = await canvas.evaluate((el: HTMLCanvasElement) => ({ x: Math.floor(100 * el.width / el.clientWidth), y: Math.floor(100 * el.height / el.clientHeight) }));
+  const original = await canvas.evaluate((el: HTMLCanvasElement, point) => Array.from(el.getContext("2d")!.getImageData(point.x, point.y, 1, 1).data), point);
+  expect(original).not.toEqual([255, 255, 255, 255]);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Download PNG" })).toBeEnabled();
+  const pixel = await canvas.evaluate((el: HTMLCanvasElement, point) => Array.from(el.getContext("2d")!.getImageData(point.x, point.y, 1, 1).data), point);
+  expect(pixel).not.toEqual([255, 255, 255, 255]);
 });
 
 test("keeps large artwork in the studio instead of submitting it", async ({ page, baseURL }) => {

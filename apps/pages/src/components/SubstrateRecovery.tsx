@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import { useApi } from "../hooks/useApi";
 import { AsyncState } from "./AsyncState";
 import { useGovernor } from "../layouts/GovernorLayout";
+import { isString, useTabDraft } from "../hooks/useTabDraft";
 import type { Revision } from "../../../../uss/contracts";
 interface Recovery {
   id: string;
@@ -22,9 +23,10 @@ export function SubstrateRecovery({
   onChange: () => void;
 }) {
   const state = useApi(load),
-    governor = useGovernor().role === "Governor";
-  const [target, setTarget] = useState(1),
-    [reason, setReason] = useState(""),
+    { role, actorId } = useGovernor(),
+    governor = role === "Governor";
+  const [target, setTarget, targetFailed] = useTabDraft(`staff:${actorId}`, "recovery-target", 1, (value): value is number => Number.isSafeInteger(value) && (value as number) > 0),
+    [reason, setReason, reasonFailed] = useTabDraft(`staff:${actorId}`, "recovery-reason", "", isString),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   async function submit(path: string, body: unknown) {
@@ -49,6 +51,7 @@ export function SubstrateRecovery({
       </p>
       <AsyncState {...state} retry={state.reload} />
       {error && <p role="alert">{error}</p>}
+      {(targetFailed || reasonFailed) && <p role="alert">Draft recovery is unavailable in this browser.</p>}
       {governor && (
         <>
           <label htmlFor="recovery-reason">

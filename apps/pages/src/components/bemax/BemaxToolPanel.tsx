@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { executeTool } from "../../api/bemax";
+import { useGovernor } from "../../layouts/GovernorLayout";
+import { isString, useTabDraft } from "../../hooks/useTabDraft";
 
 export type BemaxToolStatus = "idle" | "running" | "completed" | "failed";
 export function BemaxToolPanel({ onStatus }: { onStatus?: (status: BemaxToolStatus) => void }) {
-  const [gameId, setGameId] = useState(""); const [status, setStatus] = useState<BemaxToolStatus>("idle"); const [message, setMessage] = useState("");
+  const { actorId } = useGovernor();
+  const [gameId, setGameId, gameIdFailed] = useTabDraft(`staff:${actorId}`, "bemax-tool-game-id", "", isString); const [status, setStatus] = useState<BemaxToolStatus>("idle"); const [message, setMessage] = useState("");
   async function runMaxSim(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!gameId.trim()) return;
     setStatus("running"); onStatus?.("running"); setMessage("");
@@ -18,5 +21,5 @@ export function BemaxToolPanel({ onStatus }: { onStatus?: (status: BemaxToolStat
       <form onSubmit={runMaxSim}><label htmlFor="bemax-game-id">Game ID</label><input id="bemax-game-id" value={gameId} maxLength={120} onChange={(event) => setGameId(event.target.value)} placeholder="Recorded game ID" /><button disabled={status === "running" || !gameId.trim()}>{status === "running" ? "Loading…" : "Load latest"}</button></form>
       {message && <p role={status === "failed" ? "alert" : "status"}>{message}</p>}</li>
       <li><strong>Portfolio Tool</strong><span>Portal workspace</span></li><li><strong>Analytics Tool</strong><span>Portal workspace</span></li><li><strong>Marketplace Tool</strong><Link to="/portal/marketplace">Open Marketplace operations</Link></li>
-    </ul></section>;
+    </ul>{gameIdFailed && <p role="alert">Draft recovery is unavailable in this browser.</p>}</section>;
 }

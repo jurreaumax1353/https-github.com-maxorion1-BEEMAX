@@ -17,6 +17,7 @@ import { BemaxResponsePanel, BemaxWebSources } from "./BemaxResponsePanel";
 import { BemaxToolPanel, type BemaxToolStatus } from "./BemaxToolPanel";
 import { ScenarioLab } from "../max-sim/ScenarioLab";
 import "../max-sim/max-sim.css";
+import { isBoolean, isString, useTabDraft } from "../../hooks/useTabDraft";
 
 interface ChatMessage { role: "user" | "assistant"; content: string; webSources?: WebSource[]; }
 function restoreMessages(history: BemaxConversationMessage[]): ChatMessage[] {
@@ -33,9 +34,10 @@ function restoreMessages(history: BemaxConversationMessage[]): ChatMessage[] {
 
 export function BemaxHud() {
   const navigate = useNavigate();
-  const { role } = useGovernor();
-  const [sportsForm, setSportsForm] = useState(false);
-  const [simulationOpen, setSimulationOpen] = useState(false);
+  const { role, actorId } = useGovernor();
+  const [lastConversation, setLastConversation] = useTabDraft(`staff:${actorId}`, "bemax-conversation", "", isString);
+  const [sportsForm, setSportsForm] = useTabDraft(`staff:${actorId}`, "bemax-sports-form-open", false, isBoolean);
+  const [simulationOpen, setSimulationOpen] = useTabDraft(`staff:${actorId}`, "bemax-simulation-open", false, isBoolean);
   const [conversationId, setConversationId] = useState("");
   const [conversations, setConversations] = useState<BemaxConversation[]>([]);
   const [conversationBusy, setConversationBusy] = useState(true);
@@ -68,13 +70,14 @@ export function BemaxHud() {
     let cancelled = false;
     initialization.current ??= (async () => {
       const conversations = await listConversations();
-      const conversation = conversations[0] ?? await createConversation();
+      const conversation = conversations.find(item => item.id === lastConversation) ?? conversations[0] ?? await createConversation();
       const history = await getConversationMessages(conversation.id);
       return { conversation, conversations: conversations.length ? conversations : [conversation], history };
     })();
     initialization.current.then(({ conversation, conversations, history }) => {
       if (!cancelled) {
         setConversationId(conversation.id);
+        setLastConversation(conversation.id);
         setConversations(conversations);
         setMessages((previous) => previous.length ? previous : restoreMessages(history));
       }
@@ -96,6 +99,7 @@ export function BemaxHud() {
       const nextId = id ?? (await createConversation()).id;
       const history = id ? await getConversationMessages(nextId) : [];
       setConversationId(nextId);
+      setLastConversation(nextId);
       setMessages(restoreMessages(history));
       setResponse(""); setConfidence(undefined); setWebSources(undefined); setMemories([]); setMemoryError("");
       setPendingResearch(null); setPendingProject(null); setCreatedProjectId(""); setCreatedWorkflowId(""); setActionError(false); setLastPrompt(""); setActiveTools("idle");
@@ -103,7 +107,7 @@ export function BemaxHud() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to open the conversation."); setActionError(true);
     } finally { conversationInFlight.current = false; setConversationBusy(false); }
-  }, [conversationId, conversationBusy, loading, refreshConversations]);
+  }, [conversationId, conversationBusy, loading, refreshConversations, setLastConversation]);
 
   const handlePrompt = useCallback(async (prompt: string) => {
     setError(""); setResponse(""); setConfidence(undefined); setWebSources(undefined); setLastPrompt(prompt);
@@ -250,7 +254,7 @@ export function BemaxHud() {
             </button></li>)}</ul>
         </details>
       </div>
-      <BemaxPromptInput onSubmit={handlePrompt} loading={loading || conversationBusy} />
+      <BemaxPromptInput key={conversationId} conversationId={conversationId} onSubmit={handlePrompt} loading={loading || conversationBusy} />
       <label className="bemax-web-option"><input type="checkbox" checked={webSearch} disabled={loading} onChange={(event) => setWebSearch(event.target.checked)} /> Search the web for answers (sends your question to the search service)</label>
       <p><button type="button" onClick={() => setSimulationOpen((open) => !open)} aria-expanded={simulationOpen} aria-controls={simulationOpen ? "bemax-simulation" : undefined}>{simulationOpen ? "Close MAX-SIM comparison" : "Try a MAX-SIM comparison"}</button></p>
       {simulationOpen && <div id="bemax-simulation"><ScenarioLab /><p><Link to="/portal/max-sim">Open MAX-SIM workspace</Link></p></div>}

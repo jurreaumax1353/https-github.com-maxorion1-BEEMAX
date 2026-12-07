@@ -1,20 +1,28 @@
-import { useState } from "react";
-import { runScenario, type ScenarioResult } from "./scenario-lab";
+import { useMemo, useState } from "react";
+import { runScenario, type ScenarioInputs } from "./scenario-lab";
+import { useGovernor } from "../../layouts/GovernorLayout";
+import { isString, useTabDraft } from "../../hooks/useTabDraft";
 
 export function ScenarioLab() {
-  const [chanceA, setChanceA] = useState("55");
-  const [chanceB, setChanceB] = useState("45");
-  const [trials, setTrials] = useState("1000");
-  const [seed, setSeed] = useState("42");
-  const [result, setResult] = useState<ScenarioResult>();
+  const { actorId } = useGovernor();
+  const scope = `staff:${actorId}`;
+  const [chanceA, setChanceA, failA] = useTabDraft(scope, "scenario-chance-a", "55", isString);
+  const [chanceB, setChanceB, failB] = useTabDraft(scope, "scenario-chance-b", "45", isString);
+  const [trials, setTrials, failTrials] = useTabDraft(scope, "scenario-trials", "1000", isString);
+  const [seed, setSeed, failSeed] = useTabDraft(scope, "scenario-seed", "42", isString);
+  const isRun = (value: unknown): value is ScenarioInputs | null => value === null || (!!value && typeof value === "object" && ["chanceA", "chanceB", "trials", "seed"].every(key => typeof (value as Record<string, unknown>)[key] === "number"));
+  const [lastRun, setLastRun, failRun] = useTabDraft<ScenarioInputs | null>(scope, "scenario-last-run", null, isRun);
+  const result = useMemo(() => { if (!lastRun) return undefined; try { return runScenario(lastRun); } catch { return undefined; } }, [lastRun]);
   const [error, setError] = useState("");
 
   function run() {
     try {
-      setResult(runScenario({ chanceA: Number(chanceA), chanceB: Number(chanceB), trials: Number(trials), seed: Number(seed) }));
+      const inputs = { chanceA: Number(chanceA), chanceB: Number(chanceB), trials: Number(trials), seed: Number(seed) };
+      runScenario(inputs);
+      setLastRun(inputs);
       setError("");
     } catch (cause) {
-      setResult(undefined);
+      setLastRun(null);
       setError(cause instanceof Error ? cause.message : "Unable to run the scenario.");
     }
   }
@@ -41,6 +49,7 @@ export function ScenarioLab() {
           <meter min="0" max="100" value={percent} aria-label={`Option ${label} simulated success rate`}>{percent.toFixed(1)}%</meter></div>;
       })}
     </div>}
-    <p className="scenario-lab__note">A simple hypothetical model using the same pseudo-random draw for both options in each trial. Inputs are assumptions, not real-world predictions. Runs stay in this browser and are not saved.</p>
+    <p className="scenario-lab__note">A simple hypothetical model using the same pseudo-random draw for both options in each trial. Inputs are assumptions, not real-world predictions. Inputs and the last run are saved in this browser tab for reload recovery.</p>
+    {(failA || failB || failTrials || failSeed || failRun) && <p role="alert">Draft recovery is unavailable in this browser.</p>}
   </section>;
 }

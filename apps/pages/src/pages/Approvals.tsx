@@ -6,6 +6,7 @@ import { ApprovalCard } from "../components/ApprovalCard";
 import { RefreshControl } from "../components/RefreshControl";
 import { useApi } from "../hooks/useApi";
 import { useGovernor } from "../layouts/GovernorLayout";
+import { isString, isStringMap, useTabDraft } from "../hooks/useTabDraft";
 export default function Approvals({
   embedded = false,
 }: {
@@ -13,16 +14,16 @@ export default function Approvals({
 }) {
   const Heading = embedded ? "h2" : "h1";
   const state = useApi(getApprovals);
-  const { token } = useGovernor();
+  const { token, actorId } = useGovernor();
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState("");
   const [priority, setPriority] = useState("all");
   const [risk, setRisk] = useState("all");
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId, selectedFailed] = useTabDraft(`staff:${actorId}`, "approval-selected", "", isString);
   const [pending, setPending] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [reason, setReason] = useState("");
+  const [reasons, setReasons, reasonsFailed] = useTabDraft<Record<string, string>>(`staff:${actorId}`, "approval-reasons", {}, isStringMap);
   const productId = params.get("product");
   const visible = (state.data ?? []).filter(
     (approval) =>
@@ -35,6 +36,8 @@ export default function Approvals({
   );
   const selected =
     visible.find((approval) => approval.id === selectedId) ?? visible[0];
+  const reason = selected ? reasons[selected.id] ?? "" : "";
+  function setReason(value: string) { if (selected) setReasons(current => ({ ...current, [selected.id]: value })); }
   const clear = () => {
     setQuery("");
     setPriority("all");
@@ -94,6 +97,7 @@ export default function Approvals({
           {error}
         </p>
       )}
+      {(selectedFailed || reasonsFailed) && <p className="notice error" role="alert">Draft recovery is unavailable in this browser.</p>}
       <AsyncState {...state} retry={state.reload} />
       {state.data && (
         <>
@@ -183,8 +187,8 @@ export default function Approvals({
                     approval={approval}
                     selected={approval.id === selected?.id}
                     onReview={() => {
+                      setReasons(current => ({ ...current, [approval.id]: "" }));
                       setSelectedId(approval.id);
-                      setReason("");
                     }}
                   />
                 ))}

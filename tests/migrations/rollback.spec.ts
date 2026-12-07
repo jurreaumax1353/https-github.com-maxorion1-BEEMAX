@@ -36,6 +36,8 @@ describe("guarded D1 rollbacks", () => {
     await bindings.DB.prepare("DELETE FROM workflows WHERE workflow_id=?").bind("wf-rollback").run();
   });
   it("removes empty new tables in reverse migration order", async () => {
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0041_chess_reviews"]!);
+    expect(await exists("chess_reviews")).toBe(false);
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0040_project_factory_handoff"]!);
     expect(await exists("project_factory_handoffs")).toBe(false);
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0036_marketplace_seller_submissions"]!);
@@ -74,7 +76,7 @@ describe("guarded D1 rollbacks", () => {
     await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS);
     const restoredColumns = await bindings.DB.prepare("PRAGMA table_info(research_executions)").all<{ name: string }>();
     expect(restoredColumns.results.map((column) => column.name)).toContain("lease_owner");
-    for (const table of ["icv_registry", "icv_lifecycle_events", "icv_assignments", "security_escalations", "workflow_history_archive", "security_audit", "workflow_history", "research_resolutions", "research_acceptances", "research_assignment_slots", "research_executions", "workflow_results", "research_runtime_events", "runtime_event_metadata", "research_orchestration_jobs", "orchestration_projects", "orchestration_steps", "orchestration_dependencies", "orchestration_results", "orchestration_reviews", "orchestration_events", "orchestration_starts", "orchestration_cancellations", "orchestration_retries", "project_icv_operations", "project_factory_handoffs"]) expect(await exists(table)).toBe(true);
+    for (const table of ["icv_registry", "icv_lifecycle_events", "icv_assignments", "security_escalations", "workflow_history_archive", "security_audit", "workflow_history", "research_resolutions", "research_acceptances", "research_assignment_slots", "research_executions", "workflow_results", "research_runtime_events", "runtime_event_metadata", "research_orchestration_jobs", "orchestration_projects", "orchestration_steps", "orchestration_dependencies", "orchestration_results", "orchestration_reviews", "orchestration_events", "orchestration_starts", "orchestration_cancellations", "orchestration_retries", "project_icv_operations", "project_factory_handoffs", "chess_reviews"]) expect(await exists(table)).toBe(true);
     for (const view of ["runtime_assignments", "runtime_results", "runtime_events"]) {
       expect(await bindings.DB.prepare("SELECT name FROM sqlite_master WHERE type='view' AND name=?").bind(view).first()).not.toBeNull();
     }

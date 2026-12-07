@@ -2,33 +2,39 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import type { ProofWorld, WorldAction } from "../../../../../max-core/world/proof";
 import { api, type ApiError } from "../../api/client";
 import "./proof-world.css";
+import { useGovernor } from "../../layouts/GovernorLayout";
+import { isString, useTabDraft } from "../../hooks/useTabDraft";
 const WorldScene = lazy(() => import("./WorldScene"));
 type WorldResponse = { world: ProofWorld; version: number; guideResponse: string };
 
 export default function ProofWorldPanel({ canWrite }: { canWrite: boolean }) {
+  const { actorId } = useGovernor();
+  const scope = `staff:${actorId}`;
   const [worlds, setWorlds] = useState<WorldResponse[]>([]);
-  const [selected, setSelected] = useState("");
-  const [worldName, setWorldName] = useState("");
-  const [playerName, setPlayerName] = useState("");
+  const [selected, setSelected, selectedFailed] = useTabDraft(scope, "world-selected", "", isString);
+  const [worldName, setWorldName, worldFailed] = useTabDraft(scope, "world-name", "", isString);
+  const [playerName, setPlayerName, playerFailed] = useTabDraft(scope, "world-player-name", "", isString);
   const [view, setView] = useState<"map" | "3d">("map");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [agentReply, setAgentReply] = useState<{ text: string; version: number } | null>(null);
   const inFlight = useRef(false);
-  const createKey = useRef(crypto.randomUUID());
+  const validKey = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value);
+  const [createKey, setCreateKey, keyFailed] = useTabDraft(scope, "world-create-key", crypto.randomUUID(), validKey);
   const current = worlds.find((item) => item.world.id === selected);
   const load = useCallback(async () => {
     const data = await api<{ worlds: WorldResponse[] }>("/api/proof-worlds");
     setWorlds(data.worlds);
     setSelected((id) => data.worlds.some((item) => item.world.id === id) ? id : data.worlds[0]?.world.id ?? "");
-  }, []);
+  }, [setSelected]);
   useEffect(() => { void load().catch((e: unknown) => setError(e instanceof Error ? e.message : "Unable to load worlds")); }, [load]);
   async function create(event: React.FormEvent) {
     event.preventDefault(); if (inFlight.current) return;
     inFlight.current = true; setBusy(true); setError("");
+    setCreateKey(createKey);
     try {
-      const result = await api<WorldResponse>("/api/proof-worlds", { method: "POST", headers: { "Idempotency-Key": createKey.current }, body: JSON.stringify({ name: worldName, playerName }) });
-      createKey.current = crypto.randomUUID(); setWorldName(""); setPlayerName("");
+      const result = await api<WorldResponse>("/api/proof-worlds", { method: "POST", headers: { "Idempotency-Key": createKey }, body: JSON.stringify({ name: worldName, playerName }) });
+      setCreateKey(crypto.randomUUID()); setWorldName(""); setPlayerName("");
       setWorlds((items) => [result, ...items.filter((item) => item.world.id !== result.world.id)]); setSelected(result.world.id);
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to create world"); }
     finally { inFlight.current = false; setBusy(false); }
@@ -59,12 +65,13 @@ export default function ProofWorldPanel({ canWrite }: { canWrite: boolean }) {
   return <section className="proof-world" aria-labelledby="proof-world-title">
     <div className="proof-world__header"><div><span className="max-games__eyebrow">PERSISTENT WORLD PROTOTYPE</span><h2 id="proof-world-title">World lab</h2></div><p>Explore a fictional world saved to your staff account. The guide can use BEEMAX when a free-tier provider is configured.</p></div>
     {canWrite && <form className="proof-world__create" onSubmit={(event) => void create(event)}>
-      <label>World name <input maxLength={60} required value={worldName} onChange={(e) => { setWorldName(e.target.value); createKey.current = crypto.randomUUID(); }} /></label>
-      <label>Player name <input maxLength={60} required value={playerName} onChange={(e) => { setPlayerName(e.target.value); createKey.current = crypto.randomUUID(); }} /></label>
+      <label>World name <input maxLength={60} required value={worldName} onChange={(e) => { setWorldName(e.target.value); setCreateKey(crypto.randomUUID()); }} /></label>
+      <label>Player name <input maxLength={60} required value={playerName} onChange={(e) => { setPlayerName(e.target.value); setCreateKey(crypto.randomUUID()); }} /></label>
       <button disabled={busy}>Create world</button>
     </form>}
     {!canWrite && <p>Governor access is needed to create or change a world.</p>}
     {error && <p role="alert">{error}</p>}
+    {(selectedFailed || worldFailed || playerFailed || keyFailed) && <p role="alert">Draft recovery is unavailable. Check existing worlds before retrying after a reload.</p>}
     {worlds.length > 0 && <label>Choose a world <select value={selected} onChange={(e) => { setSelected(e.target.value); setAgentReply(null); }}>{worlds.map(({ world: w }) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
     {world && <div className="proof-world__layout">
       <div><div className="proof-world__views"><button type="button" aria-pressed={view === "map"} onClick={() => setView("map")}>2D map</button><button type="button" aria-pressed={view === "3d"} onClick={() => setView("3d")}>3D view</button></div>
