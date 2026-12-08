@@ -1,52 +1,35 @@
 import { useEffect, useRef, useState } from "react";
-import * as THREE from "three";
+import * * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Chess, Square } from "chess.js";
 
-type Props = { game: Chess; selected: Square | null; moves: Square[]; flipped: boolean; onSquare: (square: Square) => void };
-
-const profiles: Record<string, [number, number][]> = {
-  p: [[0,0],[.30,0],[.33,.06],[.30,.12],[.23,.17],[.16,.38],[.20,.44],[.14,.48]],
-  r: [[0,0],[.34,0],[.36,.06],[.31,.13],[.24,.18],[.22,.54],[.29,.61],[.29,.70]],
-  n: [[0,0],[.34,0],[.36,.06],[.31,.13],[.23,.18],[.23,.30],[.21,.48]],
-  b: [[0,0],[.34,0],[.36,.06],[.31,.13],[.24,.18],[.15,.55],[.23,.61],[.16,.67],[.11,.82],[0,.91]],
-  q: [[0,0],[.35,0],[.37,.06],[.31,.13],[.24,.18],[.15,.63],[.26,.69],[.30,.79],[.24,.84]],
-  k: [[0,0],[.36,0],[.38,.06],[.32,.13],[.25,.18],[.16,.66],[.28,.74],[.24,.83],[.15,.86]],
+type Props = {
+  game: Chess;
+  selected: Square | null;
+  moves: Square[];
+  flipped: boolean;
+  onSquare: (square: Square) => void;
 };
-
-const boardStyles = `
-/* MAX-CHESS tournament board colors and classic piece styling */
-.max-chess .chess-2d button.light { background:#73836b !important; }
-.max-chess .chess-2d button.dark { background:#c8c9aa !important; }
-.max-chess .chess-2d button span { font-family:"Times New Roman",Georgia,serif; font-weight:700; }
-.max-chess .chess-2d button[aria-label*="white"] span { color:#f3ead0; -webkit-text-stroke:1px #252d27; text-shadow:0 2px 2px #0009,0 0 1px #fff; }
-.max-chess .chess-2d button[aria-label*="black"] span { color:#263229; -webkit-text-stroke:.5px #111; text-shadow:0 1px 1px #bfcab1; }
-.max-chess .chess-scene-controls { display:flex; gap:6px; align-items:center; justify-content:center; margin-top:8px; }
-.max-chess .chess-scene-controls button { min-width:32px; height:28px; padding:5px 8px; border:1px solid #ffffff20; border-radius:5px; background:#0d171178; color:#c0ccbd; }
-`;
-
-if (typeof document !== "undefined" && !document.getElementById("max-chess-board-styles")) {
-  const style = document.createElement("style");
-  style.id = "max-chess-board-styles";
-  style.textContent = boardStyles;
-  document.head.appendChild(style);
-}
 
 export default function ChessScene({ game, selected, moves, flipped, onSquare }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const callback = useRef(onSquare);
   const controlsRef = useRef<OrbitControls | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
-  callback.current = onSquare;
   const [unavailable, setUnavailable] = useState(false);
+  callback.current = onSquare;
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
 
     let renderer: THREE.WebGLRenderer;
-    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); }
-    catch { setUnavailable(true); return; }
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    } catch {
+      setUnavailable(true);
+      return;
+    }
 
     setUnavailable(false);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -56,38 +39,60 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(36, 1, .1, 100);
+    scene.background = new THREE.Color(0x1a2820);
+
+    const camera = new THREE.PerspectiveCamera(34, 1, .1, 100);
     cameraRef.current = camera;
     camera.position.set(flipped ? -9 : 9, 12.5, flipped ? -14 : 14);
     camera.lookAt(0, 0, 0);
 
-    scene.add(new THREE.HemisphereLight(0xfff5de, 0x405040, 2));
-    const light = new THREE.DirectionalLight(0xffedc7, 3);
-    light.position.set(-4, 12, 7);
-    light.castShadow = true;
-    light.shadow.mapSize.set(1024, 1024);
-    light.shadow.camera.left = -8;
-    light.shadow.camera.right = 8;
-    light.shadow.camera.top = 8;
-    light.shadow.camera.bottom = -8;
-    light.shadow.bias = -.0003;
-    scene.add(light);
+    scene.add(new THREE.HemisphereLight(0xfff7df, 0x344936, 2.2));
+    const key = new THREE.DirectionalLight(0xffedc7, 3.3);
+    key.position.set(-5, 15, 8);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.camera.left = -7;
+    key.shadow.camera.right = 7;
+    key.shadow.camera.top = 7;
+    key.shadow.camera.bottom = -7;
+    key.shadow.bias = -.00025;
+    scene.add(key);
 
-    const material = (color: number, metalness = 0, roughness = .5) => new THREE.MeshStandardMaterial({ color, metalness, roughness });
-    const ivory = material(0xf1ead7, .08, .28);
-    const ebony = material(0x26352d, .28, .28);
-    const lightTile = material(0xd3d0b0, .03, .68);
-    const darkTile = material(0x687a67, .05, .72);
-    const activeTile = material(0xd6dd97, .1, .5);
-    const moveTile = material(0x9caf78, .05, .6);
-    const frame = material(0x303e33, .3, .35);
-    const trim = material(0xb6a977, .55, .38);
+    const fill = new THREE.DirectionalLight(0xbfd1ff, .7);
+    fill.position.set(8, 8, -8);
+    scene.add(fill);
 
     const geometries: THREE.BufferGeometry[] = [];
-    const materials = [ivory, ebony, lightTile, darkTile, activeTile, moveTile, frame, trim];
-    const mesh = (geometry: THREE.BufferGeometry, mat: THREE.Material, parent: THREE.Object3D, x: number, y: number, z: number) => {
+    const materials: THREE.Material[] = [];
+
+    const std = (color: number, roughness = .42, metalness = 0) => {
+      const value = new THREE.MeshStandardMaterial({ color, roughness, metalness });
+      materials.push(value);
+      return value;
+    };
+
+    const ivory = std(0xf4ecd7, .30, .03);
+    const ivoryEdge = std(0xded3b8, .34, .02);
+    const ebony = std(0x26352d, .27, .08);
+    const ebonyEdge = std(0x162119, .30, .06);
+    const maple = std(0xe9dfbd, .58);
+    const walnut = std(0x8a6545, .62);
+    const walnutEdge = std(0x674833, .55);
+    const gold = std(0xb6a977, .38, .45);
+    const frame = std(0x303e33, .40, .18);
+    const selectedTile = std(0xd4df8a, .48);
+    const moveTile = std(0xa6b978, .52);
+
+    const addMesh = (
+      geometry: THREE.BufferGeometry,
+      material: THREE.Material,
+      parent: THREE.Object3D,
+      x = 0,
+      y = 0,
+      z = 0,
+    ) => {
       geometries.push(geometry);
-      const object = new THREE.Mesh(geometry, mat);
+      const object = new THREE.Mesh(geometry, material);
       object.position.set(x, y, z);
       object.castShadow = true;
       object.receiveShadow = true;
@@ -95,84 +100,159 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
       return object;
     };
 
-    mesh(new THREE.BoxGeometry(8.65,.25,8.65), trim, scene, 0, -.23, 0);
-    mesh(new THREE.BoxGeometry(8.8,.25,8.8), frame, scene, 0, -.39, 0);
+    // Classic tournament board proportions: broad frame, thin inset squares, walnut/maple contrast.
+    addMesh(new THREE.BoxGeometry(8.82,.18,8.82), frame, scene, 0,-.35,0);
+    addMesh(new THREE.BoxGeometry(8.58,.16,8.58), walnutEdge, scene, 0,-.23,0);
 
-    for (let rank = 8; rank >= 1; rank--) {
+    for (let rank = 1; rank <= 8; rank++) {
       for (let file = 0; file < 8; file++) {
         const square = `${"abcdefgh"[file]}${rank}` as Square;
-        const tile = mesh(
-          new THREE.BoxGeometry(.996,.1,.996),
-          square === selected ? activeTile : moves.includes(square) ? moveTile : (file + rank) % 2 === 0 ? darkTile : lightTile,
+        const isLight = (file + rank - 1) % 2 === 1;
+        const tileMaterial = square === selected
+          ? selectedTile
+          : moves.includes(square)
+            ? moveTile
+            : isLight
+              ? maple
+              : walnut;
+
+        const tile = addMesh(
+          new THREE.BoxGeometry(.992,.105,.992),
+          tileMaterial,
           scene,
           file - 3.5,
-          -.05,
+          -.105,
           4.5 - rank,
         );
         tile.userData.square = square;
+      }
+    }
 
+    const profiles: Record<string, [number, number][]> = {
+      p: [[0,0],[.29,0],[.34,.055],[.31,.12],[.23,.17],[.16,.38],[.20,.44],[.14,.49]],
+      r: [[0,0],[.34,0],[.37,.055],[.31,.13],[.24,.18],[.22,.55],[.29,.61],[.29,.69],[.22,.74]],
+      n: [[0,0],[.34,0],[.37,.055],[.31,.13],[.24,.18],[.23,.31],[.21,.49],[.17,.62]],
+      b: [[0,0],[.34,0],[.37,.055],[.31,.13],[.24,.18],[.15,.55],[.23,.61],[.16,.67],[.12,.82],[.07,.88]],
+      q: [[0,0],[.35,0],[.38,.055],[.32,.13],[.25,.18],[.15,.63],[.27,.69],[.31,.78],[.25,.84]],
+      k: [[0,0],[.36,0],[.39,.055],[.33,.13],[.26,.18],[.16,.66],[.29,.74],[.25,.83],[.16,.87]],
+    };
+
+    const makePiece = (square: Square, piece: { color: "w" | "b"; type: "p" | "n" | "b" | "r" | "q" | "k" }) => {
+      const file = "abcdefgh".indexOf(square[0]!);
+      const rank = Number(square[1]);
+      const group = new THREE.Group();
+      group.position.set(file - 3.5, -.045, 4.5 - rank);
+      scene.add(group);
+
+      const main = piece.color === "w" ? ivory : ebony;
+      const edge = piece.color === "w" ? ivoryEdge : ebonyEdge;
+
+      // Heavy doubled base rings and a lathed Staunton body.
+      addMesh(new THREE.CylinderGeometry(.31,.36,.10,40), edge, group, 0,.06,0);
+      addMesh(new THREE.CylinderGeometry(.28,.31,.08,40), main, group, 0,.14,0);
+      const points = profiles[piece.type].map(([x,y]) => new THREE.Vector2(x,y));
+      addMesh(new THREE.LatheGeometry(points, 48), main, group, 0,.18,0);
+
+      if (piece.type === "p") {
+        addMesh(new THREE.SphereGeometry(.18,28,18), main, group, 0,.72,0);
+      }
+
+      if (piece.type === "r") {
+        addMesh(new THREE.CylinderGeometry(.30,.30,.10,32), main, group, 0,.82,0);
+        for (let i = 0; i < 4; i++) {
+          const angle = i * Math.PI / 2;
+          addMesh(
+            new THREE.BoxGeometry(.16,.18,.16),
+            main,
+            group,
+            Math.cos(angle)*.23,
+            .95,
+            Math.sin(angle)*.23,
+          );
+        }
+        addMesh(new THREE.CylinderGeometry(.34,.32,.08,32), edge, group, 0,.84,0);
+      }
+
+      if (piece.type === "n") {
+        const shape = new THREE.Shape();
+        shape.moveTo(-.18,.28);
+        shape.lineTo(-.21,.58);
+        shape.lineTo(-.12,.84);
+        shape.lineTo(.04,.94);
+        shape.lineTo(.17,.80);
+        shape.lineTo(.31,.65);
+        shape.lineTo(.22,.53);
+        shape.lineTo(.10,.56);
+        shape.lineTo(-.05,.44);
+        shape.lineTo(-.12,.30);
+        shape.closePath();
+
+        const horse = addMesh(
+          new THREE.ExtrudeGeometry(shape,{depth:.20,bevelEnabled:true,bevelThickness:.035,bevelSize:.025,bevelSegments:3}),
+          main,
+          group,
+          0,
+          .18,
+          -.10,
+        );
+        horse.rotation.y = piece.color === "w" ? 0 : Math.PI;
+        addMesh(new THREE.SphereGeometry(.07,16,10), edge, group, -.05,.98,.03);
+      }
+
+      if (piece.type === "b") {
+        addMesh(new THREE.SphereGeometry(.14,24,16), main, group, 0,.98,0);
+        const slit = addMesh(new THREE.CapsuleGeometry(.035,.20,4,10), edge, group, .11,.82,0);
+        slit.rotation.z = -.55;
+        addMesh(new THREE.TorusGeometry(.17,.035,12,24), main, group, 0,.70,0).rotation.x = Math.PI/2;
+      }
+
+      if (piece.type === "q") {
+        addMesh(new THREE.CylinderGeometry(.29,.24,.12,36), main, group, 0,.78,0);
+        for (let i=0;i<8;i++) {
+          const angle=i*Math.PI/4;
+          addMesh(new THREE.SphereGeometry(.067,14,10), main, group, Math.cos(angle)*.25,.99,Math.sin(angle)*.25);
+        }
+        addMesh(new THREE.SphereGeometry(.10,18,12), gold, group, 0,1.04,0);
+        addMesh(new THREE.TorusGeometry(.24,.025,10,32), gold, group, 0,.88,0).rotation.x = Math.PI/2;
+      }
+
+      if (piece.type === "k") {
+        addMesh(new THREE.TorusGeometry(.24,.032,12,32), edge, group, 0,.82,0).rotation.x = Math.PI/2;
+        addMesh(new THREE.BoxGeometry(.075,.34,.075), main, group, 0,1.05,0);
+        addMesh(new THREE.BoxGeometry(.25,.075,.075), main, group, 0,1.11,0);
+        addMesh(new THREE.SphereGeometry(.09,16,10), gold, group, 0,.92,0);
+      }
+    };
+
+    for (const rank of [1,2,3,4,5,6,7,8] as const) {
+      for (const file of "abcdefgh" as const) {
+        const square = `${file}${rank}` as Square;
         const piece = game.get(square);
-        if (!piece) continue;
-        const group = new THREE.Group();
-        group.position.set(file - 3.5, 0, 4.5 - rank);
-        scene.add(group);
-        const mat = piece.color === "w" ? ivory : ebony;
-
-        mesh(new THREE.CylinderGeometry(.30,.36,.10,32), mat, group, 0,.05,0);
-        const points = profiles[piece.type].map(([x,y]) => new THREE.Vector2(x,y));
-        mesh(new THREE.LatheGeometry(points, 36), mat, group, 0, 0, 0);
-
-        if (piece.type === "p") mesh(new THREE.SphereGeometry(.18,24,16), mat, group, 0,.57,0);
-        if (piece.type === "n") {
-          const shape = new THREE.Shape();
-          shape.moveTo(-.18,.27); shape.lineTo(-.20,.58); shape.lineTo(-.12,.82);
-          shape.lineTo(.03,.91); shape.lineTo(.15,.78); shape.lineTo(.30,.64);
-          shape.lineTo(.22,.51); shape.lineTo(.10,.54); shape.lineTo(-.04,.42); shape.lineTo(-.12,.28);
-          const horse = mesh(new THREE.ExtrudeGeometry(shape,{depth:.22,bevelEnabled:true,bevelThickness:.035,bevelSize:.025,bevelSegments:3}), mat, group,0,0,-.11);
-          horse.rotation.y = piece.color === "w" ? 0 : Math.PI;
-          mesh(new THREE.SphereGeometry(.075,12,8), mat, group, -.05,.84,.02);
-        }
-        if (piece.type === "r") {
-          for (let i=0;i<4;i++) {
-            const a=i*Math.PI/2;
-            mesh(new THREE.BoxGeometry(.17,.15,.17),mat,group,Math.cos(a)*.21,.74,Math.sin(a)*.21);
-          }
-        }
-        if (piece.type === "b") {
-          mesh(new THREE.SphereGeometry(.13,20,12), mat, group, 0,.87,0);
-          mesh(new THREE.CapsuleGeometry(.055,.18,4,10), mat, group, .11,.72,0).rotation.z = -.55;
-        }
-        if (piece.type === "q") {
-          for (let i=0;i<6;i++) {
-            const a=i*Math.PI/3;
-            mesh(new THREE.SphereGeometry(.065,12,8),mat,group,Math.cos(a)*.24,.86,Math.sin(a)*.24);
-          }
-          mesh(new THREE.SphereGeometry(.085,16,10),mat,group,0,.92,0);
-        }
-        if (piece.type === "k") {
-          mesh(new THREE.BoxGeometry(.075,.27,.075),mat,group,0,1.01,0);
-          mesh(new THREE.BoxGeometry(.23,.075,.075),mat,group,0,1.06,0);
-        }
+        if (piece) makePiece(square, piece);
       }
     }
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controlsRef.current = controls;
-    controls.target.set(0,0,0);
+    controls.target.set(0,.15,0);
     controls.enableDamping = true;
     controls.dampingFactor = .08;
     controls.enablePan = false;
     controls.enableZoom = true;
     controls.minDistance = 10;
     controls.maxDistance = 24;
-    controls.minPolarAngle = Math.PI * .20;
-    controls.maxPolarAngle = Math.PI * .48;
+    controls.minPolarAngle = Math.PI*.20;
+    controls.maxPolarAngle = Math.PI*.48;
     controls.saveState();
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let pointerStart: {x:number;y:number}|null = null;
-    const down = (event: PointerEvent) => { pointerStart={x:event.clientX,y:event.clientY}; };
+
+    const down = (event: PointerEvent) => {
+      pointerStart = {x:event.clientX,y:event.clientY};
+    };
+
     const click = (event: PointerEvent) => {
       if (pointerStart && Math.hypot(event.clientX-pointerStart.x,event.clientY-pointerStart.y)>5) return;
       const rect = renderer.domElement.getBoundingClientRect();
@@ -181,22 +261,29 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
       const hit = raycaster.intersectObjects(scene.children,true).find(item => item.object.userData.square);
       if (hit?.object.userData.square) callback.current(hit.object.userData.square as Square);
     };
+
     renderer.domElement.addEventListener("pointerdown",down);
     renderer.domElement.addEventListener("pointerup",click);
 
     const resize = () => {
-      const width=host.clientWidth, height=host.clientHeight;
+      const width = host.clientWidth;
+      const height = host.clientHeight;
       if (!width || !height) return;
       renderer.setSize(width,height,false);
-      camera.aspect=width/height;
+      camera.aspect = width/height;
       camera.updateProjectionMatrix();
     };
+
     const observer = new ResizeObserver(resize);
     observer.observe(host);
     resize();
 
     let frameId = 0;
-    const animate = () => { controls.update(); renderer.render(scene,camera); frameId=requestAnimationFrame(animate); };
+    const animate = () => {
+      controls.update();
+      renderer.render(scene,camera);
+      frameId = requestAnimationFrame(animate);
+    };
     animate();
 
     return () => {
@@ -231,8 +318,7 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
     const camera=cameraRef.current;
     if (!controls || !camera) return;
     const offset=camera.position.clone().sub(controls.target);
-    const radius=THREE.MathUtils.clamp(offset.length()+delta,10,24);
-    offset.setLength(radius);
+    offset.setLength(THREE.MathUtils.clamp(offset.length()+delta,10,24));
     camera.position.copy(controls.target).add(offset);
     camera.lookAt(controls.target);
     controls.update();
@@ -240,19 +326,23 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
 
   function resetView() { controlsRef.current?.reset(); }
 
-  const symbols: Record<string,string> = { wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟" };
+  const fallbackSymbols: Record<string,string> = { wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟" };
   const ranks = flipped ? [1,2,3,4,5,6,7,8] : [8,7,6,5,4,3,2,1];
   const files = flipped ? "hgfedcba" : "abcdefgh";
 
-  return <div>
-    <div className="chess-scene" ref={hostRef} aria-label="Interactive 3D chess board">
-      {unavailable && <div className="chess-perspective"><div className="chess-perspective-board">{ranks.flatMap(rank => [...files].map(file => { const square=`${file}${rank}` as Square; const piece=game.get(square); return <button key={square} type="button" aria-label={`${square}${piece ? ` ${piece.color === "w" ? "white" : "black"} ${piece.type}` : " empty"}`} className={("abcdefgh".indexOf(file)+rank)%2 ? "dark" : "light"} onClick={()=>callback.current(square)}><span>{piece ? symbols[piece.color+piece.type] : ""}</span></button>; })})}</div></div>}
+  return <div className="chess-scene-shell">
+    <div className="chess-scene" ref={hostRef} aria-label="Interactive 3D tournament chess board">
+      {unavailable && <div className="chess-perspective"><div className="chess-perspective-board">{ranks.flatMap(rank => [...files].map(file => {
+        const square=`${file}${rank}` as Square;
+        const piece=game.get(square);
+        return <button key={square} type="button" aria-label={`${square}${piece ? ` ${piece.color === "w" ? "white" : "black"} ${piece.type}` : " empty"}`} className={("abcdefgh".indexOf(file)+(rank-1))%2===1 ? "dark" : "light"} onClick={()=>callback.current(square)}><span>{piece ? fallbackSymbols[piece.color+piece.type] : ""}</span></button>;
+      })})}</div></div>}
     </div>
     <div className="chess-scene-controls" aria-label="3D board controls">
       <button type="button" aria-label="Rotate board left" onClick={()=>rotate(-Math.PI/8)}>←</button>
       <button type="button" aria-label="Rotate board right" onClick={()=>rotate(Math.PI/8)}>→</button>
       <button type="button" aria-label="Zoom in" onClick={()=>zoom(-1)}>+</button>
-      <button type="button" aria-label="Zoom out" onClick={()=>rotate(0)}>−</button>
+      <button type="button" aria-label="Zoom out" onClick={()=>zoom(1)}>−</button>
       <button type="button" aria-label="Reset 3D board view" onClick={resetView}>Reset view</button>
     </div>
   </div>;
