@@ -6,15 +6,24 @@
 
 The owner proposes shared engines as ecosystem infrastructure consumed by industry products. This is a target architecture, not a claim that the named engines are complete, deployed, independently validated or more capable than other products. Engine assets, game products and sports models need implementation and evaluation before production claims can be made.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:f7a383e42e95e7db8bdd38d8b6bcd282f6a7354e37aebbd39fabe784cc851163 -->
+
 ```text
-MAX-ECOSYSTEM / Umbrella
-├── Portal-OS1: runtime services, permissions, workflows and operations
-├── BEEMAX: interaction and coordination of authorized work
-├── MAX-CORE: identity, memory, knowledge and governance foundations
-├── Shared engines: physics, render, graphics, simulation, AI, quantum and XR
-└── Industries: MAX-GAMES, MAX-SPORTS and future domains
+UMBRELLA
+└── MAX-ECOSYSTEM (among other scopes)
+    ├── Portal-OS1: runtime services, permissions, workflows and operations
+    ├── BEEMAX: interaction and coordination of authorized work
+    ├── MAX-CORE: identity, memory, knowledge and governance foundations
+    ├── Shared engines: physics, render, graphics, simulation, AI, quantum and XR
+    └── Industries: MAX-GAMES, MAX-SPORTS and future domains
 ```
 
+The [UMBRELLA constitution](umbrella-constitution.md) describes the broader parent architecture and its overlapping domain scopes.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 MAX-GAMES and MAX-SPORTS own their experiences, domain rules, content and product decisions. Shared engine components provide reusable capabilities through defined interfaces. MAX-SIM remains multi-domain, including sports and the proposed identity model. Other potential consumers include education, training, media and research.
 
 <!-- coderabbit-ai-generated:v1 -->

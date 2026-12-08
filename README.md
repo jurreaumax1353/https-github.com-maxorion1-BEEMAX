@@ -4,10 +4,18 @@ The operating environment for MAX Universe.
 
 Portal-OS1 is the GitHub-native home of the MAX Institute ecosystem and the Portal-OS1 operating system. It provides the runtime coordination layer for identity continuity, simulation and replay, governance enforcement, provider abstraction, and production readiness validation across the MAX ecosystem.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:aedb1d916ad741c9a677967418bc5ea86caf2c5a890e4eecf7e5d41f2071106a -->
+
 ## Architecture
 
-The authoritative system architecture is:
+[UMBRELLA-CONSTITUTION](docs/architecture/umbrella-constitution.md) records UMBRELLA as the parent architecture and root asset of the MAX system, with UNIVERSE-MAX as its substrate. It is the draft root for the proposed specifications and the owner's conceptual stack.
 
+The authoritative runtime layer model is:
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 MAX Institute
 ↓
 USS

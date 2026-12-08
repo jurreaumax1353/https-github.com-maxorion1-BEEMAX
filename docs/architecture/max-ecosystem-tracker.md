@@ -6,8 +6,20 @@ Snapshot: 2026-12-05. This is a planning and evidence document, not a production
 
 ## Grand aim
 
-UNIVERSE-MAX contains the envisioned MAX architecture. The shared platform connects MAX-CORE, Portal-OS, BEEMAX, ICVs and governance; architectural modules such as MAX-IDENTITY, MAX-KNOWLEDGE, MAX-SIM, MAX-PHYSICS, MAX-MATH, MAX-REALITY and MAX-VIRTUAL can serve multiple domains. MAX-SPORTS, MAX-GAMES, MAX-MEDIA and the Marketplace provide domain experiences. MAX-INTERNET and eventually MAX-TELECOMMUNICATIONS are the intended access, knowledge-exchange and transport layers. Governance and human authority apply across the stack.
+<!-- coderabbit-ai-generated:v1 -->
 
+<!-- coderabbit-ai-generated-section:v1:2156160b43eb19f7f2a1c5c0cee50840184f92514b6e4462055932d146cc0eb2 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:cf4f0b316e07c8a41bd8bb593ec2b79d6790015d1a19b48a7ecb69d7eac6ac6c -->
+
+[UMBRELLA](umbrella-constitution.md) is the parent architecture of the MAX system; UNIVERSE-MAX is its representable substrate. The shared platform connects MAX-CORE, Portal-OS1, BEEMAX, ICVs and governance; architectural modules such as MAX-IDENTITY, MAX-KNOWLEDGE, MAX-SIM, MAX-PHYSICS, MAX-MATH, MAX-REALITY and MAX-VIRTUAL can serve multiple domains. MAX-SPORTS, MAX-GAMES, MAX-MEDIA and the Marketplace provide domain experiences. MAX-INTERNET and eventually MAX-TELECOMMUNICATIONS are the intended access, knowledge-exchange and transport layers. Governance and human authority apply across the stack.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 <!-- coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:6142b7d3fd60000befb9bd110a1203e5865b8393f052ff6797390e2c86424154 -->
