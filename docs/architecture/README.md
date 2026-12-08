@@ -4,11 +4,11 @@
 
 # Portal-OS1 Architecture
 
-For the implemented BEEMAX kernel contracts, see the [MAX-CORE architecture](../../max-core/docs/Architecture.md), [identity and registry APIs](../../max-core/docs/Kernel.md), and [provenance and replay workflow](../../max-core/docs/Provenance.md).
+For the implemented BEEMAX kernel contracts, see the [MAX-CORE architecture](../../max-core/docs/Architecture.md), [identity and registry APIs](../../max-core/docs/Kernel.md), and [provenance and replay rules](../../max-core/docs/Provenance.md).
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-This directory contains the authoritative architecture and operating documentation for the MAX Institute system. Architecture documentation takes precedence over informal product claims or implementation shortcuts.
+This directory contains the authoritative architecture and operating documentation for the MAX Institute system. Architecture documentation takes precedence over informal product claims or implementation notes.
 
 <!-- coderabbit-ai-generated:v1 -->
 
@@ -16,10 +16,11 @@ This directory contains the authoritative architecture and operating documentati
 
 ## Layer model
 
-[UMBRELLA-CONSTITUTION](umbrella-constitution.md) is the draft root of the owner's parent architecture, above UNIVERSE-MAX, the ICV architecture and the wider MAX system. Its conceptual stack and specification inheritance provide the broader context for the following operational roles.
+[UMBRELLA-CONSTITUTION](umbrella-constitution.md) is the draft root of the owner's parent architecture, above UNIVERSE-MAX, the ICV architecture and the wider MAX system. Its conceptual stack and named domains are not, by themselves, evidence of implemented runtime components.
 
-MAX Institute (research authority) → USS (shared reality) → MANIFOLD (universe) → ICV (identity) → BEMAX (strategic intelligence) → ICVS (governance and execution) → Portal-OS1 (operating system) → MAX-CORE (platform-neutral foundation).
+MAX Institute (research authority) → USS (shared reality) → MANIFOLD (universe) → ICV (identity) → BEMAX (strategic intelligence) → ICVS (governance and execution) → Portal-OS1 (operating environment) → MAX-CORE (platform-neutral foundation).
 
+The owner's clarified target roles and migration boundary for BEMAX, ICV/ICVS, and the Portal command plane are recorded in [MAX Institute command plane](max-institute-command-plane.md). Existing code names and runtime contracts remain in place until an explicit compatibility-preserving migration is approved.
 
 <!-- /coderabbit-ai-generated:v1 -->
 <!-- coderabbit-ai-generated:v1 -->
@@ -53,5 +54,6 @@ MAX Institute (research authority) → USS (shared reality) → MANIFOLD (univer
 - `institute-policies.md` — policy registry and approval controls.
 - `deployment-readiness.md` — required secrets and production safeguards.
 - `acceptance-tests.md` — validation and release gates.
+- `max-institute-command-plane.md` — owner-clarified BEMAX/ICVS institutional roles, current runtime boundary, and the first governed command-plane milestone.
 
-Implementation must preserve provider independence, identity continuity, lineage, deterministic replay, governance approval, measurable confidence, monitoring, recovery, and audit exports. A checklist item or health endpoint is not itself proof of production readiness.
+Implementation must preserve provider independence, identity continuity, lineage, deterministic replay, governance approval, measurable confidence, monitoring, recovery, and audit exports. A checklist is not proof of runtime enforcement; use the [release-readiness checklist](release-readiness-checklist.md) and require deployment evidence before production claims.
