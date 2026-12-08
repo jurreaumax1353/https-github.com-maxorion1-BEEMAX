@@ -1,0 +1,124 @@
+import { sha256 } from "./access.js";
+import { BoundResearchSourceAdapter, ResearchSourceError } from "./research-source.js";
+
+export type ResearchExecution = { id: string; assignment_id: string; workflow_id: string; actor: string; request_id: string; status: string; started_at: string; retry_count: number; lease_owner: string | null; execution_mode?: "demonstration" | "research" };
+type Execution = ResearchExecution;
+const leaseDurationMs = 300_000;
+const heartbeatIntervalMs = 60_000;
+const demoSummary = "Demonstration result: no research was performed.";
+const demoPayload = JSON.stringify({ demonstration: true, findings: [], sources: [], note: "This result verifies the runtime path and is not research evidence." });
+
+/** Only the current, unexpired owner can extend its lease. */
+export async function heartbeatResearchExecution(db: D1Database, execution: Execution): Promise<boolean> {
+  if (!execution.lease_owner) return false;
+  const now = new Date();
+  const expires = new Date(now.getTime() + leaseDurationMs).toISOString();
+  const renewed = await db.prepare(`UPDATE research_executions SET lease_expires_at=?,expires_at=?
+    WHERE id=? AND status='running' AND lease_owner=? AND lease_expires_at>? RETURNING id`)
+    .bind(expires, expires, execution.id, execution.lease_owner, now.toISOString()).first<{ id: string }>();
+  return renewed !== null;
+}
+
+/** Stale attempts cannot persist results or change execution state. */
+export async function runResearchExecution(db: D1Database, execution: Execution, source?: Fetcher): Promise<void> {
+  if (!execution.lease_owner) return;
+  let heartbeat: Promise<void> | undefined;
+  const timer = setInterval(() => {
+    if (!heartbeat) heartbeat = heartbeatResearchExecution(db, execution).then(() => {}).catch(() => {}).finally(() => { heartbeat = undefined; });
+  }, heartbeatIntervalMs);
+  try {
+    if (!await heartbeatResearchExecution(db, execution)) return;
+    const isResearch = execution.execution_mode === "research";
+    let summary = demoSummary, payload = demoPayload;
+    if (isResearch) {
+      if (!source) throw new ResearchSourceError("SOURCE_NOT_CONFIGURED", false);
+      const workflow = await db.prepare("SELECT name FROM workflows WHERE workflow_id=?").bind(execution.workflow_id).first<{ name: string }>();
+      if (!workflow) throw new ResearchSourceError("WORKFLOW_NOT_FOUND", false);
+      const adapter = new BoundResearchSourceAdapter(source, workflow.name);
+      const result = await adapter.summarize(await adapter.search(workflow.name));
+      summary = result.summary;
+      payload = JSON.stringify(result);
+    }
+    const key = `${isResearch ? "research" : "demo"}-${execution.id}`;
+    const hash = await sha256(JSON.stringify({ assignmentId: execution.assignment_id, summary, payload: JSON.parse(payload) }));
+    if (!await heartbeatResearchExecution(db, execution)) return;
+    const now = new Date().toISOString();
+    await db.prepare(`INSERT INTO workflow_results(result_id,workflow_id,assignment_id,execution_id,icv_id,summary,payload,created_at,request_id,actor,request_hash,origin,lease_owner)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM research_executions
+        WHERE id=? AND status='running' AND lease_owner=? AND lease_expires_at>?)`)
+      .bind(crypto.randomUUID(), execution.workflow_id, execution.assignment_id, execution.id, "research-icv", summary, payload, now,
+        key, execution.actor, hash, isResearch ? "manual" : "demonstration", execution.lease_owner, execution.id, execution.lease_owner, now).run();
+  } catch (cause) {
+    const alreadyStored = await db.prepare("SELECT assignment_id FROM workflow_results WHERE workflow_id=?").bind(execution.workflow_id).first<{ assignment_id: string }>().catch(() => null);
+    if (alreadyStored?.assignment_id === execution.assignment_id) return;
+    const transient = cause instanceof ResearchSourceError ? cause.retriable :
+      cause instanceof Error && /SQLITE_BUSY|SQLITE_LOCKED|database is locked|timeout|temporar|network/i.test(cause.message);
+    const errorCode = cause instanceof ResearchSourceError ? cause.code : "RUNTIME_004";
+    const attempts = execution.retry_count + 1;
+    const now = new Date();
+    if (transient && attempts < 5) {
+      const delay = Math.max([5, 15, 30, 60][attempts - 1]!, cause instanceof ResearchSourceError ? cause.retryAfterSeconds ?? 0 : 0);
+      const next = new Date(now.getTime() + delay * 1000).toISOString();
+      await db.prepare(`UPDATE research_executions SET retry_count=?,last_error=?,next_retry_at=?,expires_at=?,
+        lease_owner=NULL,lease_acquired_at=NULL,lease_expires_at=NULL
+        WHERE id=? AND status='running' AND retry_count=? AND lease_owner=? AND lease_expires_at>?`)
+        .bind(attempts, errorCode, next, next, execution.id, execution.retry_count, execution.lease_owner, now.toISOString()).run();
+    } else {
+      await db.prepare(`UPDATE research_executions SET status='failed',retry_count=?,last_error=?,failure_reason=?,finished_at=?
+        WHERE id=? AND status='running' AND retry_count=? AND lease_owner=? AND lease_expires_at>?`)
+        .bind(attempts, errorCode, transient ? "RUNTIME_005 maximum retries exceeded" : errorCode, now.toISOString(), execution.id,
+          execution.retry_count, execution.lease_owner, now.toISOString()).run();
+    }
+  } finally {
+    clearInterval(timer);
+    if (heartbeat) await heartbeat;
+  }
+}
+
+export async function runResearchDemonstration(db: D1Database, execution: Execution): Promise<void> {
+  await runResearchExecution(db, { ...execution, execution_mode: "demonstration" });
+}
+
+/** Expire leases and atomically return their assignments to the queue. */
+export async function sweepExpiredResearchExecutions(db: D1Database): Promise<void> {
+  const now = new Date().toISOString();
+  const candidates = await db.prepare(`SELECT e.id FROM research_executions e JOIN icv_assignments a ON a.id=e.assignment_id
+    WHERE e.status='running' AND a.status='running' AND COALESCE(e.lease_expires_at,e.expires_at)<=?
+    AND e.next_retry_at IS NULL ORDER BY e.expires_at LIMIT 20`).bind(now).all<{ id: string }>();
+  for (const item of candidates.results) {
+    await db.prepare(`UPDATE research_executions SET
+      status=CASE WHEN retry_count+1>=5 THEN 'failed' ELSE 'running' END,
+      retry_count=retry_count+1,last_error='execution lease expired',
+      failure_reason=CASE WHEN retry_count+1>=5 THEN 'RUNTIME_005 maximum retries exceeded' ELSE failure_reason END,
+      finished_at=CASE WHEN retry_count+1>=5 THEN ? ELSE finished_at END,
+      expires_at=?,lease_owner=NULL,lease_acquired_at=NULL,lease_expires_at=NULL
+      WHERE id=? AND status='running' AND next_retry_at IS NULL AND COALESCE(lease_expires_at,expires_at)<=?
+      AND EXISTS (SELECT 1 FROM icv_assignments WHERE id=assignment_id AND status='running')`)
+      .bind(now, now, item.id, now).run();
+  }
+}
+
+/** A single new owner atomically reclaims each due assignment. */
+export async function claimPendingResearchExecution(db: D1Database, id: string): Promise<Execution | null> {
+  const now = new Date();
+  const expires = new Date(now.getTime() + leaseDurationMs).toISOString();
+  return db.prepare(`UPDATE research_executions SET lease_owner=?,lease_acquired_at=?,lease_expires_at=?,expires_at=?,next_retry_at=NULL
+    WHERE id=? AND status='running' AND lease_owner IS NULL AND expires_at<=? AND (next_retry_at IS NULL OR next_retry_at<=?)
+    AND EXISTS (SELECT 1 FROM icv_assignments a JOIN icv_registry i ON i.id=a.icv_id
+      WHERE a.id=assignment_id AND a.status='assigned' AND i.status='active')
+    RETURNING id,assignment_id,workflow_id,actor,request_id,status,started_at,retry_count,lease_owner,execution_mode`)
+    .bind(crypto.randomUUID(), now.toISOString(), expires, expires, id, now.toISOString(), now.toISOString()).first<Execution>();
+}
+
+/** The Worker cron may run later than the minimum retry backoff. */
+export async function recoverResearchExecutions(db: D1Database, source?: Fetcher): Promise<void> {
+  await sweepExpiredResearchExecutions(db);
+  const now = new Date().toISOString();
+  const candidates = await db.prepare(`SELECT e.id FROM research_executions e JOIN icv_assignments a ON a.id=e.assignment_id
+    WHERE e.status='running' AND e.lease_owner IS NULL AND a.status='assigned' AND e.expires_at<=?
+    AND (e.next_retry_at IS NULL OR e.next_retry_at<=?) ORDER BY e.expires_at LIMIT 20`).bind(now, now).all<{ id: string }>();
+  for (const item of candidates.results) {
+    const claimed = await claimPendingResearchExecution(db, item.id);
+    if (claimed) await runResearchExecution(db, claimed, source);
+  }
+}

@@ -1,0 +1,200 @@
+# coderabbit-ai-generated:v1
+RuntimeError:
+  description: 'Codes: AUTH_001 authentication required; AUTHZ_001 Governor access
+    required; VALIDATION_FAILED invalid input; IDEMPOTENCY_CONFLICT reused key; WF_001
+    invalid state or missing result; WF_002 workflow not found; ICV_001 inactive ICV;
+    ICV_003 archived ICV; ASG_001 assignment not found; ASG_003 invalid assignment
+    transition; ASG_004 no capability match; RUNTIME_001 resolution failed; RUNTIME_002
+    assignment failed; RUNTIME_003 execution claim failed; RUNTIME_004 runtime or
+    persistence unavailable; RUNTIME_005 retry exhaustion is recorded as a runtime
+    event and alert.'
+  type: object
+  required:
+  - code
+  - message
+  - correlationId
+  properties:
+    code:
+      type: string
+    message:
+      type: string
+    error:
+      type: string
+    correlationId:
+      type: string
+    retriable:
+      type: boolean
+    retryAfterSeconds:
+      type: integer
+      minimum: 0
+ResolveWorkflowResponse:
+  type: object
+  required:
+  - workflowId
+  - capability
+  - selectedIcv
+  - resolvedAt
+  properties:
+    workflowId:
+      type: string
+    capability:
+      type: string
+      enum:
+      - research
+    selectedIcv:
+      type: string
+    resolvedAt:
+      type: string
+      format: date-time
+    replayed:
+      type: boolean
+    idempotencyKey:
+      type: string
+AssignmentExecutionResponse:
+  type: object
+  required:
+  - assignmentId
+  - status
+  - startedAt
+  properties:
+    executionMode:
+      type: string
+      enum: [demonstration, research]
+    assignmentId:
+      type: string
+    status:
+      type: string
+      enum:
+      - running
+      - completed
+      - failed
+    startedAt:
+      type: string
+      format: date-time
+    replayed:
+      type: boolean
+    idempotencyKey:
+      type: string
+WorkflowResult:
+  type: object
+  required:
+  - resultId
+  - workflowId
+  - assignmentId
+  - icvId
+  - status
+  - summary
+  - payload
+  - createdAt
+  properties:
+    origin:
+      type: string
+      enum: [manual, demonstration, research]
+      description: How this result was produced; research results still require Governor review.
+    resultId:
+      type: string
+    workflowId:
+      type: string
+    assignmentId:
+      type: string
+    icvId:
+      type: string
+    status:
+      type: string
+      enum:
+      - accepted
+    summary:
+      type: string
+    payload:
+      type: object
+      additionalProperties: true
+    createdAt:
+      type: string
+      format: date-time
+    replayed:
+      type: boolean
+    idempotencyKey:
+      type: string
+SubmitResultRequest:
+  type: object
+  required:
+  - summary
+  properties:
+    summary:
+      type: string
+      minLength: 1
+      maxLength: 2000
+    payload:
+      type: object
+      additionalProperties: true
+ResearchReviewRequest:
+  type: object
+  required:
+  - reason
+  properties:
+    reason:
+      type: string
+      minLength: 1
+      maxLength: 500
+ResearchRuntimeDetail:
+  type: object
+  required:
+  - executionEnabled
+  - resolution
+  - assignments
+  - result
+  - events
+  properties:
+    executionMode:
+      type: string
+      description: Execution mode recorded for this workflow, or the current configured mode before it starts.
+    startup:
+      type: [object, 'null']
+      description: Durable startup status and its latest failure, if a startup was requested.
+    executionEnabled:
+      type: boolean
+    nextExecutionMode:
+      type: [string, 'null']
+      enum: [demonstration, research, null]
+      description: Current mode for a new start; null means the configuration is invalid.
+    startBlocker:
+      type: [string, 'null']
+      enum: [runtime_disabled, invalid_mode, source_unconfigured, null]
+      description: Configuration or session blocker for a new start. Null does not verify the source, billing, or production release gates.
+    sourceSetup:
+      type: object
+      description: Configuration presence only; this does not verify availability, source approval, network isolation or costs. A separate source service can be used instead of the embedded reader.
+      required: [sourceAvailable, embeddedEnabled, browserBinding, readerBinding, quotaBinding, quotaConfigured, catalogValid]
+      properties:
+        sourceAvailable: {type: boolean}
+        embeddedEnabled: {type: boolean}
+        browserBinding: {type: boolean}
+        readerBinding: {type: boolean}
+        quotaBinding: {type: boolean}
+        quotaConfigured: {type: boolean}
+        catalogValid: {type: boolean, description: 'Catalog and domain list pass format validation; this does not verify source approval, freshness or correctness.'}
+    resolution:
+      type:
+      - object
+      - 'null'
+    assignments:
+      type: array
+      items:
+        $ref: ../openapi.yaml#/components/schemas/Assignment
+    result:
+      oneOf:
+      - $ref: ../openapi.yaml#/components/schemas/WorkflowResult
+      - type: 'null'
+    events:
+      type: array
+      items:
+        type: object
+        required: [id, event_type, severity, message, actor, created_at, correlation_id]
+        properties:
+          id: {type: string}
+          event_type: {type: string}
+          severity: {type: string, enum: [info, warning, error]}
+          message: {type: string}
+          actor: {type: string}
+          created_at: {type: string, format: date-time}
+          correlation_id: {type: string}

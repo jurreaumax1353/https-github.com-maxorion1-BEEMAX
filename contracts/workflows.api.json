@@ -1,0 +1,51 @@
+{
+  "version": "1.0",
+  "status": "implemented-in-working-tree",
+  "authentication": "Governor staff session JWT or configured legacy opaque staff credential. Production research execution requires a JWT session and explicit enablement.",
+  "endpoints": {
+    "create": "POST /api/workflows/create",
+    "list": "GET /api/workflows?limit=25&cursor=...",
+    "history": "GET /api/workflows/history?page=1&pageSize=25 or ?limit=25&cursor=...",
+    "detail": "GET /api/workflows/history/:workflowId",
+    "queue": "POST /api/workflows/queue/:workflowId",
+    "cancel": "POST /api/workflows/cancel/:workflowId",
+    "archive": "POST /api/workflows/archive/:workflowId",
+    "requeue": "POST /api/workflows/requeue/:workflowId (JSON body: reason, 1\u2013500 characters)",
+    "securitySummary": "GET /api/workflows/security",
+    "workflowDetail": "GET /api/workflows/:workflowId",
+    "createIdempotent": "POST /api/workflows (Idempotency-Key required)",
+    "resolveResearch": "POST /api/runtime/workflows/:workflowId/resolve",
+    "completeResearch": "POST /api/runtime/workflows/:workflowId/complete",
+    "researchRuntime": "GET /api/runtime/workflows/:workflowId",
+    "assign": "POST /api/assignments",
+    "acceptAssignment": "POST /api/assignments/:assignmentId/accept",
+    "executeAssignment": "POST /api/runtime/assignments/:assignmentId/execute",
+    "submitResult": "POST /api/runtime/assignments/:assignmentId/result",
+    "result": "GET /api/results/:workflowId"
+  },
+  "pagination": {
+    "defaultSize": 25,
+    "maximumSize": 100,
+    "oversizedLimitBehavior": "cap effective limit at 100",
+    "cursorSigningSecret": "WORKFLOW_CURSOR_SIGNING_KEY",
+    "cursorSigningSecretMinimumBytes": 32,
+    "cursorFilters": [
+      "status",
+      "module"
+    ],
+    "ordering": [
+      "created_at DESC",
+      "workflow_id DESC"
+    ],
+    "scope": "workflow list and history (separate signed cursors)"
+  },
+  "notes": [
+    "Report workflows are created as drafts. A research workflow is queued atomically; POST /api/workflows requires an Idempotency-Key.",
+    "The research runtime executes a labelled demonstration with no research findings. Production execution is disabled by default.",
+    "Demonstration completion records a review transition automatically; manually submitted results require a Governor review note.",
+    "The client coordinates resolution and assignment; retrying these steps is not durable if the client closes.",
+    "State transitions and audit events are persisted in D1. Requeue preserves failed attempts.",
+    "Page-based history works without a signing key; cursor-based pagination fails closed when a cursor is required and the key is missing.",
+    "The workflow list returns {items, nextCursor, hasMore}; clients expecting an array must update."
+  ]
+}

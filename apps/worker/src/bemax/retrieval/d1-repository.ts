@@ -14,10 +14,9 @@ export class D1MemoryRepository implements MemoryRepository {
     const normalized = query.trim().slice(0, 200);
     if (!normalized) return [];
     const boundedLimit = Math.max(1, Math.min(Math.floor(limit), 100));
-    const pattern = `%${normalized.replace(/[\\%_]/g, "\\$&")}%`;
     const result = await this.db.prepare(
-      "SELECT id, owner_id, type, label, content, created_at, metadata FROM bemax_memory_nodes WHERE owner_id = ? AND (label LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\') ORDER BY created_at DESC LIMIT ?",
-    ).bind(ownerId, pattern, pattern, boundedLimit).all<MemoryRow>();
+      "SELECT id, owner_id, type, label, content, created_at, metadata FROM bemax_memory_nodes WHERE owner_id = ? AND (instr(lower(label), lower(?)) > 0 OR instr(lower(content), lower(?)) > 0) ORDER BY created_at DESC LIMIT ?",
+    ).bind(ownerId, normalized, normalized, boundedLimit).all<MemoryRow>();
     return (result.results ?? []).map((row) => this.toNode(row));
   }
 

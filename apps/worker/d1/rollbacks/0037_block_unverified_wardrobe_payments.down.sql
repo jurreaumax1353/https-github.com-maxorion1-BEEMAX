@@ -1,0 +1,3 @@
+DROP TRIGGER wardrobe_block_unverified_paid_update;
+DROP TRIGGER wardrobe_block_unverified_paid_insert;
+DELETE FROM d1_migrations WHERE name='0037_block_unverified_wardrobe_payments.sql';

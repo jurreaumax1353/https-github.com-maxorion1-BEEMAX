@@ -1,9 +1,11 @@
 import type { Env } from "./types";
+import { verifyStaffJwt } from "./staff-jwt.js";
 
 export type StaffRole = "Governor" | "Admin" | "Operator" | "Read Only";
 export interface StaffIdentity {
   id: string;
   role: StaffRole;
+  sessionId?: string;
 }
 interface AutomationIdentity {
   id: string;
@@ -48,13 +50,17 @@ async function bootstrapStaffIdentity(token: string): Promise<StaffIdentity | nu
   return null;
 }
 
-export async function staffIdentity(
+export async function staffCredentialIdentity(
   request: Request,
   env: Env,
 ): Promise<StaffIdentity | null> {
   const header = request.headers.get("Authorization") ?? "";
   if (!header.startsWith("Bearer ") || header.length > 4096) return null;
   const token = header.slice(7);
+  // Repository bootstrap credentials are public and must never authenticate remotely.
+  const allowBootstrap = isLocalDevelopmentRequest(request) && env.ENV?.toLowerCase() !== "production" && env.ENVIRONMENT?.toLowerCase() !== "production";
+  const isBootstrap = BOOTSTRAP_TOKENS.some((entry) => token === entry.token);
+  if (isBootstrap && !allowBootstrap) return null;
 
   if (
     token === DEV_BYPASS_TOKEN &&
@@ -73,16 +79,16 @@ export async function staffIdentity(
     return { id: "governor", role: "Governor" };
 
   if (!env.STAFF_CREDENTIALS) {
-    return bootstrapStaffIdentity(token);
+    return allowBootstrap ? bootstrapStaffIdentity(token) : null;
   }
 
   let configured: unknown;
   try {
     configured = JSON.parse(env.STAFF_CREDENTIALS);
   } catch {
-    return bootstrapStaffIdentity(token);
+    return allowBootstrap ? bootstrapStaffIdentity(token) : null;
   }
-  if (!Array.isArray(configured) || configured.length > 100) return bootstrapStaffIdentity(token);
+  if (!Array.isArray(configured) || configured.length > 100) return allowBootstrap ? bootstrapStaffIdentity(token) : null;
   for (const entry of configured) {
     if (
       entry &&
@@ -95,7 +101,26 @@ export async function staffIdentity(
     )
       return { id: entry.id, role: entry.role };
   }
-  return bootstrapStaffIdentity(token);
+  return allowBootstrap ? bootstrapStaffIdentity(token) : null;
+}
+/** Existing opaque staff credentials remain valid; issued JWTs additionally require a live D1 session. */
+export async function staffIdentity(request: Request, env: Env): Promise<StaffIdentity | null> {
+  const credential = await staffCredentialIdentity(request, env);
+  if (credential) return credential;
+  const header = request.headers.get("Authorization") ?? "";
+  if (!header.startsWith("Bearer ") || header.length > 4096 || header.slice(7).split(".").length !== 3) return null;
+  const verified = await verifyStaffJwt(header.slice(7), env);
+  if (verified.error || !staffStillConfigured(verified.claims.userId, verified.claims.role, request, env)) return null;
+  return { id: verified.claims.userId, role: verified.claims.role, sessionId: verified.claims.sessionId };
+}
+export function staffStillConfigured(id: string, role: StaffRole, request: Request, env: Env): boolean {
+  if (id === "governor" && role === "Governor" && !!env.GOVERNOR_API_TOKEN) return true;
+  try {
+    const configured: unknown = JSON.parse(env.STAFF_CREDENTIALS ?? "[]");
+    if (Array.isArray(configured) && configured.length <= 100 && configured.some((entry) => entry && entry.id === id && entry.role === role && typeof entry.tokenSha256 === "string" && /^[a-f0-9]{64}$/.test(entry.tokenSha256))) return true;
+  } catch { /* Invalid configuration does not authorize a session. */ }
+  const local = isLocalDevelopmentRequest(request) && env.ENV?.toLowerCase() !== "production" && env.ENVIRONMENT?.toLowerCase() !== "production";
+  return local && ((id === "dev-bypass" && role === "Governor" && !env.GOVERNOR_API_TOKEN && !env.STAFF_CREDENTIALS) || BOOTSTRAP_TOKENS.some((entry) => entry.id === id && entry.role === role));
 }
 export async function protectPortal(
   request: Request,
@@ -158,8 +183,16 @@ export async function protectPortal(
       }
     }
   }
-  if (!identity)
-    return Response.json({ error: "Staff sign-in required" }, { status: 401 });
+  if (!identity) {
+    const header = request.headers.get("Authorization") ?? "";
+    const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+    let code = token ? "AUTH_002" : "AUTH_001";
+    if (token && token.split(".").length === 3) {
+      const verified = await verifyStaffJwt(token, env);
+      code = verified.error ?? "AUTH_004";
+    }
+    return Response.json({ error: "Staff sign-in required", code, message: "Staff sign-in required", correlationId: crypto.randomUUID() }, { status: 401 });
+  }
   const path = new URL(request.url).pathname;
   const governorOnly =
     request.method !== "GET" || ["/api/decisions"].includes(path);

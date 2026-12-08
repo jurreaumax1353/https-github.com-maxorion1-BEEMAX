@@ -131,6 +131,8 @@ main { width: min(1540px,100%); min-height: 70vh; margin: auto; padding: 28px 5v
 .account { max-width:760px; margin:30px auto; }
 .stack { display:grid; gap:16px; margin:24px 0; }
 .stack label { display:grid; gap:9px; font-size:13px; }
+.stack .seller-rights { display:flex; align-items:center; gap:10px; }
+.seller-rights input { width:auto; }
 .stack button { justify-self:start; }
 .list-row { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:18px 0; border-bottom:1px solid var(--line); }
 .list-row span { font-size:12px; }
@@ -189,3 +191,52 @@ footer small { color:#81907d; font-size:8px; letter-spacing:2px; }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { scroll-behavior:auto !important; transition:none !important; animation:none !important; }
 }
+
+/* MAX-ART studio */
+.art-studio { max-width: 1400px; margin: 25px auto; }
+.studio-heading { display:flex; align-items:end; justify-content:space-between; gap:20px; margin-bottom:32px; }
+.studio-heading h1 { margin:0; font:800 clamp(36px,5vw,60px)/1.05 Manrope,sans-serif; letter-spacing:-.055em; }
+.studio-heading p { color:var(--muted); margin:14px 0 0; }
+.studio-badge { border:1px solid #d5e4b12b; border-radius:999px; padding:10px 15px; color:#c6d8ad; font-size:9px; font-weight:700; letter-spacing:1.5px; white-space:nowrap; }
+.studio-layout { display:grid; grid-template-columns:240px minmax(0,1fr); gap:16px; align-items:start; }
+.studio-tools,.studio-workspace { border:1px solid var(--line); border-radius:20px; background:#19251e; box-shadow:0 20px 65px #0003; }
+.studio-tools { display:grid; gap:24px; padding:24px 20px; }
+.studio-label { color:#9eae95; font-size:10px; font-weight:700; letter-spacing:1.8px; }
+.studio-tool-buttons { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.studio-tool-buttons button { min-height:45px; padding:9px; border-radius:12px; font-size:12px; }
+.studio-tool-buttons button[aria-pressed="true"] { border-color:#c5db9a; background:#c5db9a25; color:#e3efc6; }
+.studio-field { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:9px; color:#d8e0d0; font-size:12px; font-weight:700; }
+.studio-field input[type="color"] { width:52px; height:34px; padding:3px; border-radius:7px; cursor:pointer; }
+.studio-field input[type="range"] { padding:0; accent-color:var(--moss); }
+.studio-field span { color:var(--muted); font-weight:400; }
+.studio-tools p { margin:0; color:#a9b7a6; font-size:11px; line-height:1.75; }
+.studio-workspace { padding:20px; }
+.studio-workspace-top,.studio-workspace-bottom { display:flex; justify-content:space-between; align-items:center; gap:16px; }
+.studio-workspace-top { padding:0 2px 18px; }
+.studio-workspace-top strong,.studio-workspace-top span { display:block; }
+.studio-workspace-top strong { font-size:13px; }
+.studio-workspace-top span { margin-top:5px; color:#95a391; font-size:10px; }
+.studio-workspace-top > span { color:#c3d5ab; font-size:9px; letter-spacing:1.4px; }
+.studio-canvas-wrap { position:relative; width:100%; aspect-ratio:4 / 3; background:white; border-radius:8px; overflow:hidden; }
+.studio-canvas-wrap canvas { display:block; width:100%; height:100%; cursor:crosshair; touch-action:none; }
+.studio-canvas-wrap canvas:focus-visible { outline:4px solid #8da766; outline-offset:-4px; }
+.studio-cursor { position:absolute; width:14px; height:14px; border:2px solid #333; border-radius:50%; transform:translate(-50%,-50%); pointer-events:none; box-shadow:0 0 0 1px #fff; }
+.studio-workspace-bottom { padding:18px 2px 0; }
+.studio-workspace-bottom > span { color:#9fac9a; font-size:11px; }
+.studio-workspace-bottom div { display:flex; flex-wrap:wrap; gap:8px; }
+.studio-workspace-bottom button { font-size:12px; }
+.studio-note { color:#aebcaa; font-size:12px; line-height:1.7; }
+.studio-note a { color:var(--moss); text-decoration:underline; }
+@media (max-width:700px) {
+  .studio-heading { align-items:start; flex-direction:column; }
+  .studio-layout { grid-template-columns:1fr; }
+  .studio-tools { grid-template-columns:1fr 1fr; gap:14px; }
+  .studio-tools .studio-label,.studio-tools p { grid-column:1/-1; }
+  .studio-workspace { padding:12px; }
+  .studio-workspace-bottom { align-items:flex-start; flex-direction:column; }
+}
+
+/* MAX-CHESS Marketplace entry */
+.chess-feature { position:relative; display:flex; justify-content:space-between; align-items:center; min-height:180px; overflow:hidden; margin:-30px 0 60px; padding:28px 38px; border:1px solid #c8dba72e; border-radius:18px; background:radial-gradient(ellipse at 75% 60%,#9daf6f45,transparent 34%),linear-gradient(110deg,#1b2c20,#273e2b); }
+.chess-feature>div { z-index:1; }.chess-feature>div>span { color:#b9cea3; font-size:9px; font-weight:700; letter-spacing:1.8px; }.chess-feature h2 { margin:9px 0; font:800 30px Manrope,sans-serif; letter-spacing:-1.5px; }.chess-feature p { margin:0 0 18px; color:#bbc9b5; font-size:12px; }.chess-feature strong { color:#d3e6b0; font-size:11px; }.chess-feature-piece { margin:-45px 10% -60px 0; color:#dce9c0; opacity:.75; font:180px Georgia,serif; transform:rotate(-12deg); text-shadow:0 10px 40px #0007; }
+@media(max-width:700px) { .chess-feature { margin-top:-15px; padding:25px; }.chess-feature-piece { margin-right:-35px; font-size:145px; } }

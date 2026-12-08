@@ -1,0 +1,103 @@
+# coderabbit-ai-generated:v1
+name: Cloudflare build, test and deploy
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+      - run: npm run openapi:lint
+      - run: npm run openapi:test-rules
+      - run: npm run openapi:runtime
+      - run: npx wrangler deploy --dry-run
+      - run: npx wrangler deploy --dry-run --config wrangler.research-source.toml
+      - run: npx wrangler deploy --dry-run --config wrangler.exa-search.toml
+      - run: npx wrangler deploy --dry-run --config wrangler.project-icv.toml
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Save tested Portal assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: tested-portal-assets
+          path: apps/pages/dist
+          if-no-files-found: error
+
+  rollback-verification:
+    name: Verify D1 migration rollback and reapplication
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run tests/migrations/rollback.spec.ts tests/migrations/runtime-seed.spec.ts
+
+  deploy:
+    name: Deploy production Worker
+    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
+    needs: [checks, rollback-verification]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    concurrency:
+      group: portal-os1-production-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify release gate and current main
+        env:
+          APPROVED_SHA: ${{ vars.PORTAL_RELEASE_APPROVED_SHA }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$APPROVED_SHA" != "$GITHUB_SHA" ]]; then
+            echo "::error::Complete docs/PRODUCTION_CI_RELEASE_GATE.md and set PORTAL_RELEASE_APPROVED_SHA to this commit before deployment."
+            exit 1
+          fi
+          main_sha="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
+            echo "::error::This run is not the current main commit. Run the workflow for the latest main commit."
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Restore tested Portal assets
+        uses: actions/download-artifact@v4
+        with:
+          name: tested-portal-assets
+          path: apps/pages/dist
+      - name: Apply D1 migrations and deploy Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_API_TOKEN:?Set the CLOUDFLARE_API_TOKEN secret}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set the CLOUDFLARE_ACCOUNT_ID secret}"
+          npm run deploy:worker:with-migrations

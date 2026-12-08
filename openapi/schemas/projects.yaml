@@ -1,0 +1,123 @@
+# coderabbit-ai-generated:v1
+ProjectSummary:
+  type: object
+  required: [id, name, module, status, actor, correlationId, createdAt, updatedAt]
+  properties:
+    id: { type: string }
+    name: { type: string }
+    module: { type: string }
+    status: { type: string, enum: [queued, running, paused, review, completed, failed, cancelled] }
+    actor: { type: string }
+    correlationId: { type: string }
+    createdAt: { type: string, format: date-time }
+    updatedAt: { type: string, format: date-time }
+ProjectStep:
+  type: object
+  required: [id, stepKey, name, capability, icvId, workflowId, assignmentId, status, attempts, failureCode, resultId, summary, payload]
+  properties:
+    id: { type: string }
+    stepKey: { type: string }
+    name: { type: string }
+    capability: { type: string, enum: [research, analysis, writing, review] }
+    icvId: { type: string }
+    workflowId: { type: string }
+    assignmentId: { type: string, description: Reserved assignment identifier; the assignment is created when the step is claimed. }
+    status: { type: string, enum: [pending, running, review, completed, failed] }
+    attempts: { type: integer, minimum: 0 }
+    failureCode: { type: [string, 'null'] }
+    resultId: { type: [string, 'null'] }
+    summary: { type: [string, 'null'] }
+    payload: { type: [object, 'null'], additionalProperties: true }
+Project:
+  allOf:
+    - $ref: '#/ProjectSummary'
+    - type: object
+      required: [steps, dependencies, events]
+      properties:
+        factoryHandoff:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [productId, createdAt]
+              properties:
+                productId: { type: string }
+                createdAt: { type: string, format: date-time }
+        steps:
+          type: array
+          items: { $ref: '#/ProjectStep' }
+        dependencies:
+          type: array
+          items:
+            type: object
+            required: [stepKey, dependsOn]
+            properties:
+              stepKey: { type: string }
+              dependsOn: { type: string }
+        events:
+          type: array
+          items:
+            type: object
+            required: [id, stepId, eventType, actor, correlationId, details, createdAt]
+            properties:
+              id: { type: string }
+              stepId: { type: [string, 'null'] }
+              eventType: { type: string }
+              actor: { type: string }
+              correlationId: { type: string }
+              details: { type: object, additionalProperties: true }
+              createdAt: { type: string, format: date-time }
+        replayed: { type: boolean }
+ProjectPage:
+  type: object
+  required: [items, hasMore, nextCursor]
+  properties:
+    items:
+      type: array
+      items: { $ref: '#/ProjectSummary' }
+    hasMore: { type: boolean }
+    nextCursor: { type: [string, 'null'] }
+ProjectRequest:
+  type: object
+  required: [name, module, steps]
+  additionalProperties: false
+  properties:
+    name: { type: string, minLength: 1, maxLength: 160 }
+    module: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,79}$' }
+    steps:
+      type: array
+      minItems: 1
+      maxItems: 8
+      items:
+        type: object
+        additionalProperties: false
+        required: [key, name, capability, dependsOn]
+        properties:
+          key: { type: string, pattern: '^[a-z][a-z0-9-]{0,39}$' }
+          name: { type: string, minLength: 1, maxLength: 160 }
+          capability: { type: string, enum: [research, analysis, writing, review] }
+          dependsOn:
+            type: array
+            maxItems: 7
+            uniqueItems: true
+            items: { type: string }
+ProjectReviewRequest:
+  type: object
+  additionalProperties: false
+  required: [reason]
+  properties:
+    reason: { type: string, minLength: 1, maxLength: 500 }
+    decision: { type: string, enum: [approved, rejected], default: approved }
+
+ProjectCancelRequest:
+  type: object
+  additionalProperties: false
+  required: [reason]
+  properties:
+    reason: { type: string, minLength: 1, maxLength: 500 }
+FactoryHandoffResponse:
+  type: object
+  required: [projectId, productId, replayed]
+  properties:
+    projectId: { type: string }
+    productId: { type: string }
+    replayed: { type: boolean }

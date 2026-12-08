@@ -1,0 +1,15 @@
+name = "beemax-web-search"
+main = "apps/worker/src/bemax-web-gateway.ts"
+compatibility_date = "2026-10-26"
+workers_dev = false
+
+[browser]
+binding = "BROWSER"
+
+[[durable_objects.bindings]]
+name = "WEB_DOMAIN_READER"
+class_name = "WebDomainReader"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["WebDomainReader"]

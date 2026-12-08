@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS _rollback_guard (ok INTEGER NOT NULL CHECK(ok=1));
+DELETE FROM _rollback_guard;
+INSERT INTO _rollback_guard SELECT CASE WHEN (SELECT COUNT(*) FROM runtime_event_metadata)=0 THEN 1 ELSE 0 END;
+DROP TABLE _rollback_guard;
+DROP VIEW runtime_events;
+DROP VIEW runtime_results;
+DROP VIEW runtime_assignments;
+DROP INDEX idx_runtime_events_created;
+DROP INDEX idx_runtime_events_type;
+DROP INDEX idx_runtime_events_assignment;
+DROP TRIGGER runtime_event_metadata_create;
+DROP TABLE runtime_event_metadata;
+DELETE FROM d1_migrations WHERE name='0030_runtime_observability.sql';

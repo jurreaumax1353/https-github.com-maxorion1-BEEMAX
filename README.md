@@ -4,10 +4,18 @@ The operating environment for MAX Universe.
 
 Portal-OS1 is the GitHub-native home of the MAX Institute ecosystem and the Portal-OS1 operating system. It provides the runtime coordination layer for identity continuity, simulation and replay, governance enforcement, provider abstraction, and production readiness validation across the MAX ecosystem.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:aedb1d916ad741c9a677967418bc5ea86caf2c5a890e4eecf7e5d41f2071106a -->
+
 ## Architecture
 
-The authoritative system architecture is:
+[UMBRELLA-CONSTITUTION](docs/architecture/umbrella-constitution.md) records UMBRELLA as the parent architecture and root asset of the MAX system, with UNIVERSE-MAX as its substrate. It is the draft root for the proposed specifications and the owner's conceptual stack.
 
+The authoritative runtime layer model is:
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 MAX Institute
 ↓
 USS
@@ -96,9 +104,23 @@ Required secrets:
 
 The repository documentation is organized as follows:
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:0ea41c68080f58d5d5922cf9f32f3e73a33be8e0541e028c14424bd2f900c1f6 -->
+
 - `docs/architecture/README.md` — architecture overview and source-of-truth document set
+- [`docs/MAX_ECOSYSTEM_OVERVIEW.md`](docs/MAX_ECOSYSTEM_OVERVIEW.md) — BEEMAX and Portal-OS1 ecosystem overview and organising map
+
+<!-- /coderabbit-ai-generated:v1 -->
 - `docs/PORTAL_OS1_ARCHITECTURE_AUTHORITY.md` — architecture authority and review criteria
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:79859a421816ebac53df99046d5d07dce12c9c305f74c8ec0167a72a6b93422e -->
+
 - `docs/architecture/provider-adapters.md` — provider contracts and lifecycle states
+- `docs/architecture/beemax-foundation-model.md` — direction for an owned BEEMAX model and its current gaps
+
+<!-- /coderabbit-ai-generated:v1 -->
 - `docs/architecture/simulation-models.md` — simulation registration and replay requirements
 - `docs/architecture/institute-policies.md` — governance and policy controls
 - `docs/architecture/deployment-readiness.md` — production readiness, secrets, monitoring, and recovery
@@ -169,3 +191,5 @@ See the project docs and architecture requirements before introducing changes. T
 ## Summary
 
 Portal-OS1 is the operating system layer for the MAX Institute ecosystem: a governed runtime for intelligence, identity, simulation, operations, and secure deployment. It is designed to preserve lineage, auditability, and recovery while operationalizing a living, measurable universe.
+For Workers AI setup, see docs/bemax/workers-ai-setup.md..
+MAX !THE FUTURE, IS RIGHT NOW.

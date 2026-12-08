@@ -1,0 +1,13 @@
+.proof-world { margin-top: 1.5rem; padding: clamp(1.2rem, 3vw, 2rem); border: 1px solid var(--line, #aaa4); border-radius: 18px; }
+.proof-world__header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem; }
+.proof-world__header h2 { margin: .5rem 0; font-size: 2rem; }
+.proof-world__header p { max-width: 500px; line-height: 1.6; }
+.proof-world__create, .proof-world__controls, .proof-world__views { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; margin: .7rem 0; }
+.proof-world__create label { display: grid; gap: .3rem; }
+.proof-world button, .proof-world input, .proof-world select { font: inherit; padding: .55rem .75rem; }
+.proof-world__layout { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(240px, 1fr); gap: 1.5rem; margin-top: 1rem; }
+.proof-world__map { display: grid; grid-template-columns: repeat(7, 1fr); max-width: 360px; aspect-ratio: 1; border: 1px solid #758b64; }
+.proof-world__map span { display: grid; place-items: center; background: #c9dfbd; color: #294d6c; border: 1px solid #95ae86; }
+.proof-world__map .obstacle { background: #788b72; }
+.proof-world__status p { line-height: 1.5; }
+@media (max-width: 700px) { .proof-world__layout { grid-template-columns: 1fr; } }

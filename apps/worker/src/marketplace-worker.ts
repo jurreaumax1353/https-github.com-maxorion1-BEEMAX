@@ -1,5 +1,7 @@
 import type { Env } from "./types";
 import { marketplaceApi, reconcilePayments } from "./marketplace";
+import { sellerApi } from "./marketplace-seller";
+import { chessReviews } from "./chess-reviews";
 import { handleWardrobeCheckout } from "./wardrobe-checkout";
 import {
   createMarketplaceDownloadGrant,
@@ -40,7 +42,7 @@ export default {
       headers.set("Access-Control-Allow-Origin", origin);
       headers.set("Access-Control-Allow-Credentials", "true");
       headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-      headers.set("Access-Control-Allow-Headers", "Content-Type");
+      headers.set("Access-Control-Allow-Headers", "Content-Type, Idempotency-Key");
     }
     if (
       (origin && !allowed.has(origin)) ||
@@ -72,7 +74,7 @@ export default {
       ) {
         response = await grantFromRequest(request, env);
       } else {
-        response = await marketplaceApi(request, env);
+        response = await chessReviews(request, env) ?? await sellerApi(request, env) ?? await marketplaceApi(request, env);
       }
       headers.forEach((value, key) => response.headers.set(key, value));
       return response;

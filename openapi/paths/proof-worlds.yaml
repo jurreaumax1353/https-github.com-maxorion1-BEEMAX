@@ -1,0 +1,180 @@
+# coderabbit-ai-generated:v1
+worlds:
+  get:
+    operationId: listProofWorlds
+    summary: List the signed-in staff member's fictional worlds
+    tags: [Simulation]
+    x-implementation-status: implemented
+    x-required-role: Staff
+    responses:
+      '200':
+        description: At most 20 owner-scoped worlds.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/ProofWorldPage }
+      '401': { $ref: ../openapi.yaml#/components/responses/Unauthorized }
+      '403': { description: Origin or access is not allowed. }
+  post:
+    operationId: createProofWorld
+    summary: Create a fictional proof world and player
+    tags: [Simulation]
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-contract-test: { path: /proof-worlds, status: 400, body: {} }
+    parameters:
+      - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [name, playerName]
+            properties:
+              name: { type: string, minLength: 1, maxLength: 60 }
+              playerName: { type: string, minLength: 1, maxLength: 60 }
+          example: { name: Crossroads, playerName: Explorer }
+    responses:
+      '200':
+        description: Identical creation request replayed.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/ProofWorldResponse }
+      '201':
+        description: World created.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/ProofWorldResponse }
+      '400':
+        description: Invalid input or idempotency key.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/ApiError }
+      '401': { $ref: ../openapi.yaml#/components/responses/Unauthorized }
+      '403':
+        description: Governor permission required or origin not allowed.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/ApiError }
+      '409': { description: World limit reached or creation key reused with different data. }
+      '413': { description: Request exceeds 4096 bytes. }
+world:
+  parameters:
+    - in: path
+      name: worldId
+      required: true
+      schema: { type: string, format: uuid }
+  get:
+    operationId: getProofWorld
+    summary: Retrieve an owner-scoped fictional world
+    tags: [Simulation]
+    x-implementation-status: implemented
+    x-required-role: Staff
+    responses:
+      '200':
+        description: World state and scripted guide response.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/ProofWorldResponse }
+      '401': { $ref: ../openapi.yaml#/components/responses/Unauthorized }
+      '403': { description: Origin or access is not allowed. }
+      '404': { description: World not found. }
+  patch:
+    operationId: advanceProofWorld
+    summary: Apply a world action at an expected version
+    description: Changes are saved in D1. A stale version is rejected; reload before retrying. Time advances on request; entry applies up to seven days of elapsed-hour catch-up, with no background execution.
+    tags: [Simulation]
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-contract-test: { path: /proof-worlds/00000000-0000-4000-8000-000000000000, status: 400, body: {} }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [version, action]
+            properties:
+              version: { type: integer, minimum: 0 }
+              action:
+                oneOf:
+                  - { type: object, additionalProperties: false, required: [type], properties: { type: { const: advance } } }
+                  - { type: object, additionalProperties: false, required: [type], properties: { type: { const: enter } } }
+                  - { type: object, additionalProperties: false, required: [type], properties: { type: { const: enable-agent } } }
+                  - { type: object, additionalProperties: false, required: [type, direction], properties: { type: { const: move }, direction: { enum: [north, south, east, west] } } }
+                  - { type: object, additionalProperties: false, required: [type, choice], properties: { type: { const: interact }, choice: { enum: [greet, help] } } }
+          example: { version: 0, action: { type: advance } }
+    responses:
+      '200':
+        description: Updated world state and scripted guide response.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/ProofWorldResponse }
+      '400':
+        description: Invalid action or version.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/ApiError }
+      '401': { $ref: ../openapi.yaml#/components/responses/Unauthorized }
+      '403':
+        description: Governor permission required or origin not allowed.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/ApiError }
+      '404': { description: World not found. }
+      '409': { description: World version changed. }
+      '413': { description: Request exceeds 4096 bytes. }
+agent:
+  parameters:
+    - in: path
+      name: worldId
+      required: true
+      schema: { type: string, format: uuid }
+  post:
+    operationId: observeProofWorldWithAgent
+    summary: Ask the enabled BEEMAX guide to interpret saved world facts
+    description: Uses the configured free-tier Workers AI route and world interaction facts. No world state is changed and the reply is not persisted.
+    tags: [Simulation]
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-contract-test: { path: /proof-worlds/00000000-0000-4000-8000-000000000000/agent, status: 400, body: {} }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [version]
+            properties:
+              version: { type: integer, minimum: 0 }
+          example: { version: 1 }
+    responses:
+      '200':
+        description: AI response tied to the observed world version.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [response, basedOnVersion]
+              properties:
+                response: { type: string }
+                basedOnVersion: { type: integer, minimum: 0 }
+      '400':
+        description: Invalid world version.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/ApiError }
+      '401': { $ref: ../openapi.yaml#/components/responses/Unauthorized }
+      '403':
+        description: Governor permission required or origin not allowed.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/ApiError }
+      '404': { description: World not found. }
+      '409': { description: World version changed or the agent is not enabled. }
+      '413': { description: Request exceeds 4096 bytes. }
+      '503': { description: Provider unavailable or free-tier capacity exhausted. }

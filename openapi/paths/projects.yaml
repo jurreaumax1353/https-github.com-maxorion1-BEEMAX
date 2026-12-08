@@ -1,0 +1,600 @@
+# coderabbit-ai-generated:v1
+projects:
+  get:
+    summary: List projects
+    description: List projects.
+    operationId: listProjects
+    tags: [Projects]
+    security:
+      - bearerAuth: []
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-contract-test:
+      path: /projects
+      status: 200
+    parameters:
+    - $ref: ../openapi.yaml#/components/parameters/CursorParam
+    - $ref: ../openapi.yaml#/components/parameters/LimitParam
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ProjectPage
+      '400':
+        description: Invalid request
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '401':
+        description: Unauthenticated
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/AuthorizationError
+      '403':
+        description: Forbidden
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/AuthorizationError
+      '404':
+        description: Not found
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '409':
+        description: State conflict
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '503':
+        description: Service unavailable
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+  post:
+    summary: Create a project plan
+    description: Create a project plan.
+    operationId: createProject
+    tags: [Projects]
+    security:
+      - bearerAuth: []
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-contract-test:
+      path: /projects
+      status: 400
+    parameters:
+    - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../openapi.yaml#/components/schemas/ProjectRequest
+          example: { name: Example, module: max-sport, steps: [{ key: research, name: Research, capability: research, dependsOn: [] }] }
+    responses:
+      '201':
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/Project
+      '400':
+        description: Invalid request
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '401':
+        description: Unauthenticated
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/AuthorizationError
+      '403':
+        description: Forbidden
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/AuthorizationError
+      '404':
+        description: Not found
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '409':
+        description: State conflict
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '503':
+        description: Service unavailable
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '200':
+        description: Idempotent replay
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/Project
+project:
+  get:
+    summary: Read a project
+    description: Read a project.
+    operationId: getProject
+    tags: [Projects]
+    security:
+      - bearerAuth: []
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-contract-test:
+      path: /projects/example
+      status: 404
+    parameters:
+    - name: projectId
+      in: path
+      required: true
+      schema: { type: string }
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/Project
+      '400':
+        description: Invalid request
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '401':
+        description: Unauthenticated
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/AuthorizationError
+      '403':
+        description: Forbidden
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/AuthorizationError
+      '404':
+        description: Not found
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '409':
+        description: State conflict
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '503':
+        description: Service unavailable
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+start:
+  post:
+    summary: Start or resume a project
+    description: Start or resume a project.
+    operationId: startProject
+    tags: [Projects]
+    security:
+      - bearerAuth: []
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-contract-test:
+      path: /projects/example/start
+      status: 400
+    parameters:
+    - name: projectId
+      in: path
+      required: true
+      schema: { type: string }
+    - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
+    responses:
+      '202':
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/Project
+      '400':
+        description: Invalid request
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '401':
+        description: Unauthenticated
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/AuthorizationError
+      '403':
+        description: Forbidden
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/AuthorizationError
+      '404':
+        description: Not found
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '409':
+        description: State conflict
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '503':
+        description: Service unavailable
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '200':
+        description: Idempotent replay
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/Project
+stepReview:
+  post:
+    summary: Review a project step
+    description: Review a project step.
+    operationId: reviewProjectStep
+    tags: [Projects]
+    security:
+      - bearerAuth: []
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-contract-test:
+      path: /projects/example/steps/example/review
+      status: 400
+    parameters:
+    - name: projectId
+      in: path
+      required: true
+      schema: { type: string }
+    - name: stepId
+      in: path
+      required: true
+      schema: { type: string }
+    - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../openapi.yaml#/components/schemas/ProjectReviewRequest
+          example: { reason: Reviewed evidence }
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/Project
+      '400':
+        description: Invalid request
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '401':
+        description: Unauthenticated
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/AuthorizationError
+      '403':
+        description: Forbidden
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/AuthorizationError
+      '404':
+        description: Not found
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '409':
+        description: State conflict
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '503':
+        description: Service unavailable
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+projectReview:
+  post:
+    summary: Review a project
+    description: Review a project.
+    operationId: reviewProject
+    tags: [Projects]
+    security:
+      - bearerAuth: []
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-contract-test:
+      path: /projects/example/review
+      status: 400
+    parameters:
+    - name: projectId
+      in: path
+      required: true
+      schema: { type: string }
+    - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../openapi.yaml#/components/schemas/ProjectReviewRequest
+          example: { reason: Reviewed evidence }
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/Project
+      '400':
+        description: Invalid request
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '401':
+        description: Unauthenticated
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/AuthorizationError
+      '403':
+        description: Forbidden
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/AuthorizationError
+      '404':
+        description: Not found
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '409':
+        description: State conflict
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '503':
+        description: Service unavailable
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+cancel:
+  post:
+    summary: Cancel a project
+    description: Cancel a project.
+    operationId: cancelProject
+    tags: [Projects]
+    security:
+      - bearerAuth: []
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-contract-test:
+      path: /projects/example/cancel
+      status: 400
+    parameters:
+    - name: projectId
+      in: path
+      required: true
+      schema: { type: string }
+    - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../openapi.yaml#/components/schemas/ProjectCancelRequest
+          example: { reason: Reviewed evidence }
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/Project
+      '400':
+        description: Invalid request
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '401':
+        description: Unauthenticated
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/AuthorizationError
+      '403':
+        description: Forbidden
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/AuthorizationError
+      '404':
+        description: Not found
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '409':
+        description: State conflict
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '503':
+        description: Service unavailable
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+retry:
+  post:
+    summary: Retry a failed project step
+    description: Retry a failed project step.
+    operationId: retryProjectStep
+    tags: [Projects]
+    security:
+      - bearerAuth: []
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-contract-test:
+      path: /projects/example/steps/example/retry
+      status: 400
+    parameters:
+    - name: projectId
+      in: path
+      required: true
+      schema: { type: string }
+    - name: stepId
+      in: path
+      required: true
+      schema: { type: string }
+    - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../openapi.yaml#/components/schemas/ProjectCancelRequest
+          example: { reason: Reviewed evidence }
+    responses:
+      '202':
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/Project
+      '400':
+        description: Invalid request
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '401':
+        description: Unauthenticated
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/AuthorizationError
+      '403':
+        description: Forbidden
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/AuthorizationError
+      '404':
+        description: Not found
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '409':
+        description: State conflict
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '503':
+        description: Service unavailable
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError
+      '200':
+        description: Idempotent replay
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/Project
+factoryHandoff:
+  post:
+    summary: Send an owned reviewed MAX-GAMES project to Product Factory
+    description: Records the reviewed project link and submitted brief. This does not create a build or approve publication.
+    operationId: handoffProjectToFactory
+    tags: [Projects]
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-contract-test: { path: /projects/example/factory-handoff, status: 400 }
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema: { type: string }
+      - $ref: ../openapi.yaml#/components/parameters/IdempotencyKey
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [name, description]
+            properties:
+              name: { type: string, minLength: 2, maxLength: 120 }
+              description: { type: string, minLength: 20, maxLength: 4000 }
+          example: { name: Example game, description: A fictional interactive game with a documented brief. }
+    responses:
+      '200':
+        description: Identical handoff replayed.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/projects.yaml#/FactoryHandoffResponse' }
+      '201':
+        description: Product intake recorded.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/projects.yaml#/FactoryHandoffResponse' }
+      '400':
+        description: Invalid brief or idempotency key.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/ApiError }
+      '401': { $ref: ../openapi.yaml#/components/responses/Unauthorized }
+      '403':
+        description: Governor permission required.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/AuthorizationError }
+      '409': { description: Project is not eligible or handoff conflicts. }
+      '503': { description: Factory or session is unavailable. }

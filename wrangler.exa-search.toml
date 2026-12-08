@@ -1,0 +1,13 @@
+name = "beemax-exa-search"
+main = "apps/worker/src/exa-web-gateway.ts"
+compatibility_date = "2026-10-26"
+workers_dev = false
+preview_urls = false
+
+[[durable_objects.bindings]]
+name = "EXA_SEARCH_QUOTA"
+class_name = "ExaSearchQuota"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ExaSearchQuota"]

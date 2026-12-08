@@ -1,0 +1,72 @@
+# coderabbit-ai-generated:v1
+LoginRequest:
+  oneOf:
+  - type: object
+    required:
+    - credential
+    properties:
+      credential:
+        type: string
+        minLength: 1
+        maxLength: 4000
+  - type: object
+    required:
+    - email
+    - password
+    properties:
+      email:
+        type: string
+        format: email
+      password:
+        type: string
+        minLength: 1
+        maxLength: 4000
+  description: Exchange a configured staff access credential for a session. The optional
+    email/password form requires the email to equal the configured staff identity
+    ID; the password is the existing staff credential.
+LoginResponse:
+  type: object
+  required:
+  - accessToken
+  - refreshToken
+  - sessionId
+  - expiresIn
+  - role
+  properties:
+    accessToken:
+      type: string
+    refreshToken:
+      type: string
+    sessionId:
+      type: string
+    expiresIn:
+      type: integer
+    role:
+      type: string
+      enum:
+      - Governor
+      - Admin
+      - Operator
+      - Read Only
+    replayed:
+      type: boolean
+    idempotencyKey:
+      type: string
+RefreshRequest:
+  type: object
+  required:
+  - refreshToken
+  properties:
+    refreshToken:
+      type: string
+      pattern: ^[a-f0-9]{64}$
+RevokeRequest:
+  type: object
+  required:
+  - sessionId
+  properties:
+    sessionId:
+      type: string
+    allSessions:
+      type: boolean
+      default: false

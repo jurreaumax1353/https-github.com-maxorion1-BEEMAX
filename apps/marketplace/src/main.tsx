@@ -1,4 +1,4 @@
-import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
@@ -12,7 +12,12 @@ import {
 import { useApi } from "../../pages/src/hooks/useApi";
 import { request, post, price, type Item } from "./api";
 import { UnifiedHUD } from "./components/UnifiedHUD";
+import { SellerSubmissions } from "./components/SellerSubmissions";
+import { ArtStudio } from "./components/ArtStudio";
 import "./style.css";
+import { isString, useTabDraft } from "../../pages/src/hooks/useTabDraft";
+
+const MaxChess = lazy(() => import("./chess/MaxChess"));
 
 const categories = [
   ["games", "Games", "Play something extraordinary", "◈"],
@@ -95,6 +100,7 @@ function Catalog({ category = "products" }: { category?: string }) {
           <div className="eyebrow">EXPLORE MAX</div>
           <h1>{current?.[1]}</h1>
           <p>{current?.[2]}.</p>
+          {category === "art" && <Link className="button primary" to="/art/studio">Open MAX-ART Studio ↗</Link>}
         </section>
       )}
 
@@ -110,6 +116,13 @@ function Catalog({ category = "products" }: { category?: string }) {
           </Link>
         ))}
       </nav>
+
+      {(category === "products" || category === "games") && (
+        <Link className="chess-feature" to="/max-chess">
+          <div><span>FEATURED EXPERIENCE / MAX-GAMES</span><h2>MAX-CHESS</h2><p>A new perspective on the game. Step onto the board.</p><strong>Explore MAX-CHESS ↗</strong></div>
+          <span className="chess-feature-piece" aria-hidden="true">♞</span>
+        </Link>
+      )}
 
       <section id="catalog">
         <div className="section-heading">
@@ -203,6 +216,7 @@ function Product() {
     [slug],
   );
   const state = useApi(load);
+  const account = useApi(accountLoad);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -275,46 +289,7 @@ function Product() {
               </article>
             ))}
 
-            <form
-              className="stack"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setBusy(true);
-                setMessage("");
-                const data = new FormData(e.currentTarget);
-                try {
-                  await post("/api/reviews", {
-                    releaseId: state.data!.id,
-                    rating: Number(data.get("rating")),
-                    body: data.get("body"),
-                  });
-                  setMessage("Your review has been saved.");
-                  state.reload();
-                } catch (e) {
-                  setMessage(e instanceof Error ? e.message : "Review failed");
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              <h3>Share your experience</h3>
-              <p>Reviews are available to customers who own this product.</p>
-              <label>
-                Rating
-                <select name="rating" defaultValue="5">
-                  {[5, 4, 3, 2, 1].map((n) => (
-                    <option key={n} value={n}>
-                      {n} / 5
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Your review
-                <textarea name="body" required minLength={5} maxLength={2000} />
-              </label>
-              <button disabled={busy}>Save review</button>
-            </form>
+            {!account.loading && <ProductReview key={`${account.data?.id ?? "guest"}:${state.data.id}`} owner={account.data?.id ?? "guest"} releaseId={state.data.id} busy={busy} setBusy={setBusy} setMessage={setMessage} reload={state.reload} />}
           </section>
         </>
       )}
@@ -324,6 +299,38 @@ function Product() {
 
 const accountLoad = (signal: AbortSignal) =>
   request<{ id: string; name: string }>("/api/account", { signal });
+
+function ProductReview({ owner, releaseId, busy, setBusy, setMessage, reload }: { owner: string; releaseId: string; busy: boolean; setBusy(value: boolean): void; setMessage(value: string): void; reload(): void }) {
+  const scope = `customer:${owner}`;
+  const [rating, setRating, ratingFailed] = useTabDraft(scope, `review-rating:${releaseId}`, "5", (value): value is string => typeof value === "string" && /^[1-5]$/.test(value));
+  const [body, setBody, bodyFailed] = useTabDraft(scope, `review-body:${releaseId}`, "", (value): value is string => isString(value) && value.length <= 2000);
+  return <form className="stack" onSubmit={async event => {
+    event.preventDefault(); setBusy(true); setMessage("");
+    try { await post("/api/reviews", { releaseId, rating: Number(rating), body }); setBody(""); setRating("5"); setMessage("Your review has been saved."); reload(); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "Review failed"); }
+    finally { setBusy(false); }
+  }}>
+    <h3>Share your experience</h3><p>Reviews are available to customers who own this product.</p>
+    <label>Rating<select name="rating" value={rating} onChange={event => setRating(event.target.value)}>{[5,4,3,2,1].map(n => <option key={n} value={n}>{n} / 5</option>)}</select></label>
+    <label>Your review<textarea name="body" required minLength={5} maxLength={2000} value={body} onChange={event => setBody(event.target.value)} /></label>
+    <button disabled={busy}>Save review</button>
+    {(ratingFailed || bodyFailed) && <p role="alert">Draft recovery is unavailable in this browser.</p>}
+  </form>;
+}
+
+function AccountProfile({ account, busy, setBusy, setMessage, reload }: { account: { id: string; name: string }; busy: boolean; setBusy(value: boolean): void; setMessage(value: string): void; reload(): void }) {
+  const [draft, setDraft, failed] = useTabDraft<string | null>(`customer:${account.id}`, "profile-name", null, (value): value is string | null => value === null || (isString(value) && value.length <= 80));
+  return <form className="stack" onSubmit={async event => {
+    event.preventDefault(); setBusy(true);
+    try { await post("/api/account", { name: draft ?? account.name }); setDraft(null); reload(); setMessage("Profile updated."); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "Update failed"); }
+    finally { setBusy(false); }
+  }}>
+    <label>Display name<input name="name" value={draft ?? account.name} onChange={event => setDraft(event.target.value)} required minLength={2} maxLength={80} /></label>
+    <button disabled={busy}>Save profile</button>
+    {failed && <p role="alert">Draft recovery is unavailable in this browser.</p>}
+  </form>;
+}
 const ordersLoad = (signal: AbortSignal) =>
   request<{ id: string; title: string; status: string }[]>("/api/orders", {
     signal,
@@ -362,36 +369,7 @@ function Account() {
       {state.data ? (
         <>
           <h2>Hello, {state.data.name}</h2>
-          <form
-            className="stack"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setBusy(true);
-              try {
-                await post("/api/account", {
-                  name: new FormData(e.currentTarget).get("name"),
-                });
-                state.reload();
-                setMessage("Profile updated.");
-              } catch (e) {
-                setMessage(e instanceof Error ? e.message : "Update failed");
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            <label>
-              Display name
-              <input
-                name="name"
-                defaultValue={state.data.name}
-                required
-                minLength={2}
-                maxLength={80}
-              />
-            </label>
-            <button disabled={busy}>Save profile</button>
-          </form>
+          <AccountProfile key={state.data.id} account={state.data} busy={busy} setBusy={setBusy} setMessage={setMessage} reload={state.reload} />
           <p>
             <Link to="/library">Your library →</Link>
           </p>
@@ -640,8 +618,11 @@ function App() {
             </NavLink>
           ))}
           <NavLink to="/hud">HUD</NavLink>
+          <NavLink to="/art/studio">Art Studio</NavLink>
+          <NavLink to="/max-chess">MAX-CHESS</NavLink>
         </nav>
         <div className="account-nav">
+          <Link to="/sell">Sell</Link>
           <Link to="/library">Library</Link>
           <Link to="/account" className="account-link">
             Account ↗
@@ -659,11 +640,14 @@ function App() {
             />
           ))}
           <Route path="hud" element={<UnifiedHUD />} />
+          <Route path="art/studio" element={<ArtStudio />} />
+          <Route path="max-chess" element={<Suspense fallback={<p role="status">Loading MAX-CHESS…</p>}><MaxChess /></Suspense>} />
           <Route path="product/:slug" element={<Product />} />
           <Route path="creators/:slug" element={<Creator />} />
           <Route path="library" element={<Library />} />
           <Route path="downloads" element={<Downloads />} />
           <Route path="account" element={<Account />} />
+          <Route path="sell" element={<SellerSubmissions />} />
           <Route
             path="*"
             element={

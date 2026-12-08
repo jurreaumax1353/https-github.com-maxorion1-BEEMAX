@@ -1,0 +1,208 @@
+import { sha256, staffIdentity } from "../access.js";
+import { readObject } from "../customer-auth.js";
+import { capabilityTargets, parseProjectPlan } from "../project-plan.js";
+import { processProject } from "../project-orchestration.js";
+import type { Env } from "../types.js";
+
+const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+const keyValid = (value: string | null): value is string => !!value && /^[\x21-\x7e]{8,255}$/.test(value);
+const idValid = (value: string) => /^[A-Za-z0-9_-]{1,120}$/.test(value);
+async function detail(env: Env, id: string) {
+  const project = await env.DB.prepare(`SELECT id,name,module,status,actor,correlation_id AS correlationId,created_at AS createdAt,updated_at AS updatedAt
+    FROM orchestration_projects WHERE id=?`).bind(id).first();
+  if (!project) return null;
+  const steps = await env.DB.prepare(`SELECT s.id,s.step_key AS stepKey,s.name,s.capability,s.icv_id AS icvId,s.workflow_id AS workflowId,
+    s.assignment_id AS assignmentId,s.status,s.attempts,s.failure_code AS failureCode,r.id AS resultId,r.summary,r.payload
+    FROM orchestration_steps s LEFT JOIN orchestration_results r ON r.step_id=s.id WHERE s.project_id=? ORDER BY s.created_at,s.step_key`).bind(id).all<Record<string, unknown>>();
+  const edges = await env.DB.prepare(`SELECT s.step_key AS stepKey,dep.step_key AS dependsOn FROM orchestration_dependencies d
+    JOIN orchestration_steps s ON s.id=d.step_id JOIN orchestration_steps dep ON dep.id=d.depends_on WHERE d.project_id=? ORDER BY s.step_key,dep.step_key`).bind(id).all();
+  const events = await env.DB.prepare(`SELECT id,step_id AS stepId,event_type AS eventType,actor,correlation_id AS correlationId,details,created_at AS createdAt
+    FROM orchestration_events WHERE project_id=? ORDER BY rowid`).bind(id).all<Record<string, unknown>>();
+  const handoff = await env.DB.prepare("SELECT product_id AS productId,created_at AS createdAt FROM project_factory_handoffs WHERE project_id=?").bind(id).first();
+  return { ...project, factoryHandoff: handoff ?? null, steps: steps.results.map((step) => ({ ...step, payload: step.payload ? JSON.parse(step.payload as string) : null })),
+    dependencies: edges.results, events: events.results.map((event) => ({ ...event, details: JSON.parse(event.details as string) })) };
+}
+
+export async function projectsApi(request: Request, env: Env, ctx: ExecutionContext): Promise<Response | null> {
+  const path = new URL(request.url).pathname;
+  if (!/^\/api\/projects(?:\/|$)/.test(path)) return null;
+  const identity = await staffIdentity(request, env);
+  if (!identity) return json({ code: "AUTH_001", error: "Staff sign-in required" }, 401);
+  if (identity.role !== "Governor") return json({ code: "AUTHZ_001", error: "Governor permission required" }, 403);
+  const match = path.match(/^\/api\/projects\/([^/]+)(?:\/(start|cancel|review|factory-handoff|steps\/([^/]+)\/(?:review|retry)))?$/);
+  if (path !== "/api/projects" && (!match || !idValid(match[1]!) || (match[3] && !idValid(match[3])))) return json({ error: "Project not found" }, 404);
+  if (request.method === "POST" && !keyValid(request.headers.get("Idempotency-Key"))) return json({ error: "Idempotency-Key must contain 8–255 visible characters" }, 400);
+  const key = request.headers.get("Idempotency-Key") ?? "";
+  try {
+    if (path === "/api/projects" && request.method === "GET") {
+      const params = new URL(request.url).searchParams;
+      if (params.getAll("limit").length > 1 || params.getAll("cursor").length > 1) return json({ error:"Invalid project query" },400);
+      const rawLimit = params.get("limit"), cursor = params.get("cursor");
+      if ((rawLimit !== null && (!/^\d{1,3}$/.test(rawLimit) || Number(rawLimit)<1 || Number(rawLimit)>100)) || (cursor !== null && !idValid(cursor))) return json({ error:"Invalid project query" },400);
+      const limit = rawLimit === null ? 25 : Number(rawLimit);
+      const rows = await env.DB.prepare(`SELECT id,name,module,status,actor,correlation_id AS correlationId,created_at AS createdAt,updated_at AS updatedAt
+        FROM orchestration_projects WHERE id>? ORDER BY id LIMIT ?`).bind(cursor ?? "",limit+1).all<{id:string}>();
+      const items=rows.results.slice(0,limit), hasMore=rows.results.length>limit;
+      return json({items,hasMore,nextCursor:hasMore ? items[items.length-1]!.id : null});
+    }
+    if (path === "/api/projects" && request.method === "POST") {
+      let body: Record<string, unknown>;
+      try { body = await readObject(request); } catch { return json({ error: "Invalid request" }, 400); }
+      const plan = parseProjectPlan(body);
+      if (!plan) return json({ error: "Invalid project plan or dependency graph" }, 400);
+      const hash = await sha256(JSON.stringify(plan));
+      const replay = async () => {
+        const prior = await env.DB.prepare("SELECT id,request_hash FROM orchestration_projects WHERE actor=? AND request_key=?").bind(identity.id,key).first<{ id: string; request_hash: string }>();
+        return prior ? prior.request_hash === hash ? json({ ...(await detail(env, prior.id))!, replayed: true }, 200) : json({ error: "Idempotency key was used for a different plan" }, 409) : null;
+      };
+      const prior = await replay(); if (prior) return prior;
+      for (const capability of new Set(plan.steps.map((step) => step.capability))) {
+        const row = await env.DB.prepare(`SELECT i.id FROM icv_registry i JOIN capability_registry c ON c.default_icv_id=i.id
+          WHERE i.id=? AND i.role=? AND c.capability_name=?`).bind(capabilityTargets[capability],capability,capability).first();
+        if (!row) return json({ error: `Register the ${capability} ICV before creating this project` }, 409);
+      }
+      const now = new Date().toISOString(), projectId = crypto.randomUUID(), correlationId = crypto.randomUUID();
+      const ids = new Map(plan.steps.map((step) => [step.key, { step: crypto.randomUUID(), workflow: crypto.randomUUID(), assignment: crypto.randomUUID() }]));
+      const statements = [env.DB.prepare(`INSERT INTO orchestration_projects(id,name,module,status,actor,session_id,correlation_id,request_key,request_hash,created_at,updated_at)
+        VALUES(?,?,?,'queued',?,?,?,?,?,?,?)`).bind(projectId,plan.name,plan.module,identity.id,identity.sessionId ?? null,correlationId,key,hash,now,now)];
+      for (const step of plan.steps) {
+        const id = ids.get(step.key)!;
+        const workflow = { workflowId: id.workflow, name: step.name, module: plan.module, status: "draft", progress: 0,
+          assignedIcvs: [], steps: [], createdAt: now, createdBy: identity.id, correlationId,
+          projectStep: { projectId, stepId: id.step, capability: step.capability } };
+        statements.push(env.DB.prepare(`INSERT INTO workflows(workflow_id,name,module_name,status,progress,correlation_id,created_by,created_at,updated_at,updated_by,revision,payload)
+          VALUES(?,?,?,'draft',0,?,?,?,?,?,1,?)`).bind(id.workflow,step.name,plan.module,correlationId,identity.id,now,now,identity.id,JSON.stringify(workflow)));
+        statements.push(env.DB.prepare(`UPDATE workflows SET status='queued',updated_at=?,revision=revision+1,payload=json_set(payload,'$.status','queued') WHERE workflow_id=?`).bind(now,id.workflow));
+        statements.push(env.DB.prepare(`INSERT INTO orchestration_steps(id,project_id,workflow_id,assignment_id,step_key,name,capability,icv_id,status,next_attempt_at,created_at,updated_at)
+          VALUES(?,?,?,?,?,?,?,?,'pending',?,?,?)`).bind(id.step,projectId,id.workflow,id.assignment,step.key,step.name,step.capability,capabilityTargets[step.capability],now,now,now));
+      }
+      for (const step of plan.steps) for (const dependency of step.dependsOn) statements.push(env.DB.prepare("INSERT INTO orchestration_dependencies(project_id,step_id,depends_on) VALUES(?,?,?)").bind(projectId,ids.get(step.key)!.step,ids.get(dependency)!.step));
+      try { await env.DB.batch(statements); } catch (cause) { const concurrent = await replay(); if (concurrent) return concurrent; throw cause; }
+      return json({ ...(await detail(env, projectId))!, replayed: false }, 201);
+    }
+    if (match && !match[2] && request.method === "GET") {
+      const result = await detail(env, match[1]!);
+      return result ? json(result) : json({ error: "Project not found" }, 404);
+    }
+    if (match && request.method === "POST" && match[2] === "start") {
+      const projectId = match[1]!;
+      const project = await env.DB.prepare("SELECT id,status,actor FROM orchestration_projects WHERE id=?").bind(projectId).first<{ id: string; status: string; actor: string }>();
+      if (!project) return json({ error: "Project not found" }, 404);
+      if (project.actor !== identity.id) return json({ error: "Only the requesting Governor can start this project" }, 403);
+      const existingStart = await env.DB.prepare("SELECT project_id FROM orchestration_starts WHERE actor=? AND request_key=?")
+        .bind(identity.id,key).first<{ project_id: string }>();
+      if (existingStart) return existingStart.project_id === projectId ? json({ ...(await detail(env,projectId))!, replayed: true }) : json({ error: "Idempotency key was used for another project" },409);
+      if (!["queued", "paused"].includes(project.status)) return json({ error: "Project is not queued or paused" }, 409);
+      const production = env.ENV?.toLowerCase() === "production" || env.ENVIRONMENT?.toLowerCase() === "production";
+      if (production && (env.PROJECT_ORCHESTRATION_ENABLED !== "true" || !identity.sessionId)) return json({ error: "Project execution is not enabled for this session" }, 503);
+      const requirements = await env.DB.prepare(`SELECT s.capability,s.icv_id,i.status FROM orchestration_steps s JOIN icv_registry i ON i.id=s.icv_id WHERE s.project_id=?`).bind(projectId).all<{ capability: string; icv_id: string; status: string }>();
+      if (requirements.results.some((item) => item.status !== "active")) return json({ error: "All project ICVs must be active" }, 409);
+      if (requirements.results.some((item) => item.capability === "research") && !env.RESEARCH_SOURCE) return json({ error: "Research source service is not configured" }, 503);
+      if (requirements.results.some((item) => item.capability !== "research") && !env.PROJECT_ICV_EXECUTOR) return json({ error: "Project ICV executor is not configured" }, 503);
+      try {
+        await env.DB.prepare("INSERT INTO orchestration_starts(id,project_id,actor,session_id,request_key,created_at) VALUES(?,?,?,?,?,?)")
+          .bind(crypto.randomUUID(),projectId,identity.id,identity.sessionId ?? null,key,new Date().toISOString()).run();
+      } catch {
+        const concurrent = await env.DB.prepare("SELECT project_id FROM orchestration_starts WHERE actor=? AND request_key=?").bind(identity.id,key).first<{ project_id:string }>();
+        if (concurrent?.project_id === projectId) return json({ ...(await detail(env,projectId))!, replayed:true });
+        return json({ error:"Project changed or idempotency key conflicts" },409);
+      }
+      ctx.waitUntil(processProject(env,projectId).catch(() => console.error("Project recovery is pending")));
+      return json({ ...(await detail(env,projectId))!, replayed: false },202);
+    }
+    if (match && request.method === "POST" && match[2] === "factory-handoff") {
+      let body: Record<string, unknown>;
+      try { body = await readObject(request, 8192); } catch { return json({ error: "Invalid factory brief" }, 400); }
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const description = typeof body.description === "string" ? body.description.trim() : "";
+      if (Object.keys(body).some((field) => !["name", "description"].includes(field)) || name.length < 2 || name.length > 120 || description.length < 20 || description.length > 4000)
+        return json({ error: "Use a name of 2–120 characters and a brief of 20–4000 characters" }, 400);
+      const projectId = match[1]!, hash = await sha256(JSON.stringify({ projectId, name, description }));
+      const replay = async () => {
+        const prior = await env.DB.prepare("SELECT project_id AS projectId,product_id AS productId,request_hash AS requestHash FROM project_factory_handoffs WHERE actor=? AND request_key=?")
+          .bind(identity.id, key).first<{ projectId: string; productId: string; requestHash: string }>();
+        if (!prior) return null;
+        return prior.projectId === projectId && prior.requestHash === hash ? json({ projectId, productId: prior.productId, replayed: true }) : json({ error: "Idempotency key was used for a different handoff" }, 409);
+      };
+      const prior = await replay(); if (prior) return prior;
+      const production = env.ENV?.toLowerCase() === "production" || env.ENVIRONMENT?.toLowerCase() === "production";
+      if (production && !identity.sessionId) return json({ error: "A Governor session is required" }, 503);
+      const project = await env.DB.prepare("SELECT id FROM orchestration_projects WHERE id=? AND actor=? AND module='max-games' AND status='completed'")
+        .bind(projectId, identity.id).first();
+      if (!project) return json({ error: "An owned, completed MAX-GAMES project is required" }, 409);
+      if (!env.FACTORY_ACTOR) return json({ error: "Factory actor is unavailable" }, 503);
+      const productId = crypto.randomUUID(), now = new Date().toISOString();
+      try {
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO products(id,name,description,division_id,stage) VALUES (?,?,?,'max-games','Idea')").bind(productId,name,description),
+          env.DB.prepare("INSERT INTO project_factory_handoffs(project_id,product_id,actor,request_key,request_hash,created_at) VALUES(?,?,?,?,?,?)").bind(projectId,productId,identity.id,key,hash,now),
+          env.DB.prepare("INSERT INTO activity(id,product_id,title,department) VALUES(?,?,?,'STRAT')").bind(crypto.randomUUID(),productId,`${name} entered the intake queue from a reviewed project`),
+          env.DB.prepare(`INSERT INTO orchestration_events(id,project_id,step_id,event_type,actor,correlation_id,details,created_at)
+            SELECT ?,id,NULL,'factory_handoff',?,correlation_id,json_object('productId',?),? FROM orchestration_projects WHERE id=?`)
+            .bind(crypto.randomUUID(),identity.id,productId,now,projectId),
+        ]);
+      } catch {
+        const concurrent = await replay(); if (concurrent) return concurrent;
+        return json({ error: "Project handoff is unavailable or already exists" }, 409);
+      }
+      // Existing scheduled reconciliation repairs an interrupted actor activation.
+      try { await env.FACTORY_ACTOR.get(env.FACTORY_ACTOR.idFromName(productId)).fetch("https://factory.internal/run", { method: "POST", body: JSON.stringify({ productId }) }); } catch { /* Idea remains queued for reconciliation. */ }
+      return json({ projectId, productId, replayed: false }, 201);
+    }
+    if (match && request.method === "POST" && match[2] === "cancel") {
+      let body: Record<string, unknown>;
+      try { body = await readObject(request); } catch { return json({ error:"Cancellation reason is required" },400); }
+      if (typeof body.reason !== "string" || !body.reason.trim() || body.reason.length > 500 || Object.keys(body).some((name)=>name!=="reason")) return json({ error:"Cancellation reason is required" },400);
+      const projectId=match[1]!, reason=body.reason.trim();
+      const replay=async()=> {
+        const prior=await env.DB.prepare("SELECT project_id,reason FROM orchestration_cancellations WHERE actor=? AND request_key=?")
+          .bind(identity.id,key).first<{project_id:string;reason:string}>();
+        return prior ? prior.project_id===projectId && prior.reason===reason ? json({ ...(await detail(env,projectId))!,replayed:true }) : json({error:"Idempotency key was used for another cancellation"},409) : null;
+      };
+      const previous=await replay(); if(previous) return previous;
+      const production=env.ENV?.toLowerCase()==="production" || env.ENVIRONMENT?.toLowerCase()==="production";
+      if(production && !identity.sessionId) return json({error:"A Governor session is required"},503);
+      try { await env.DB.prepare("INSERT INTO orchestration_cancellations(id,project_id,actor,request_key,reason,created_at) VALUES(?,?,?,?,?,?)")
+        .bind(crypto.randomUUID(),projectId,identity.id,key,reason,new Date().toISOString()).run(); }
+      catch { const concurrent=await replay(); if(concurrent) return concurrent; return json({error:"Project cannot be cancelled"},409); }
+      return json({ ...(await detail(env,projectId))!,replayed:false });
+    }
+    if (match && request.method === "POST" && match[2]?.endsWith("/retry") && match[3]) {
+      let body: Record<string, unknown>;
+      try { body=await readObject(request); } catch { return json({error:"Retry reason is required"},400); }
+      if (typeof body.reason !== "string" || !body.reason.trim() || body.reason.length>500 || Object.keys(body).some((name)=>name!=="reason")) return json({error:"Retry reason is required"},400);
+      const projectId=match[1]!,stepId=match[3],reason=body.reason.trim();
+      const replay=async()=>{
+        const prior=await env.DB.prepare("SELECT project_id,step_id,reason FROM orchestration_retries WHERE actor=? AND request_key=?")
+          .bind(identity.id,key).first<{project_id:string;step_id:string;reason:string}>();
+        return prior ? prior.project_id===projectId && prior.step_id===stepId && prior.reason===reason ? json({ ...(await detail(env,projectId))!,replayed:true }) : json({error:"Idempotency key was used for another retry"},409) : null;
+      };
+      const previous=await replay(); if(previous) return previous;
+      const production=env.ENV?.toLowerCase()==="production" || env.ENVIRONMENT?.toLowerCase()==="production";
+      if(production && (env.PROJECT_ORCHESTRATION_ENABLED!=="true" || !identity.sessionId)) return json({error:"Project execution is not enabled for this session"},503);
+      try { await env.DB.prepare("INSERT INTO orchestration_retries(id,project_id,step_id,actor,session_id,request_key,reason,created_at) VALUES(?,?,?,?,?,?,?,?)")
+        .bind(crypto.randomUUID(),projectId,stepId,identity.id,identity.sessionId ?? null,key,reason,new Date().toISOString()).run(); }
+      catch { const concurrent=await replay();if(concurrent)return concurrent;return json({error:"Project step cannot be retried"},409); }
+      ctx.waitUntil(processProject(env,projectId).catch(()=>console.error("Project recovery is pending")));
+      return json({ ...(await detail(env,projectId))!,replayed:false },202);
+    }
+    if (match && request.method === "POST" && (match[2] === "review" || match[3])) {
+      let body: Record<string, unknown>;
+      try { body = await readObject(request); } catch { return json({ error: "Review reason is required" },400); }
+      if (typeof body.reason !== "string" || !body.reason.trim() || body.reason.length > 500 || Object.keys(body).some((name) => !["reason","decision"].includes(name)) || (body.decision !== undefined && (typeof body.decision !== "string" || !["approved","rejected"].includes(body.decision)))) return json({ error: "Review reason is required" },400);
+      const projectId = match[1]!, stepId = match[3] ?? null, decision = body.decision ?? "approved";
+      const prior = await env.DB.prepare("SELECT project_id,step_id,reason,decision FROM orchestration_reviews WHERE actor=? AND request_key=?").bind(identity.id,key).first<{ project_id:string; step_id:string|null; reason:string; decision:string }>();
+      if (prior) return prior.project_id === projectId && prior.step_id === stepId && prior.reason === body.reason.trim() && prior.decision === decision ? json({ ...(await detail(env,projectId))!, replayed:true }) : json({ error:"Idempotency key was used for another review" },409);
+      const production = env.ENV?.toLowerCase() === "production" || env.ENVIRONMENT?.toLowerCase() === "production";
+      if (production && (env.PROJECT_ORCHESTRATION_ENABLED !== "true" || !identity.sessionId)) return json({ error: "Project review is not enabled for this session" },503);
+      try { await env.DB.prepare(`INSERT INTO orchestration_reviews(id,project_id,step_id,actor,request_key,reason,decision,reviewed_at) VALUES(?,?,?,?,?,?,?,?)`)
+        .bind(crypto.randomUUID(),projectId,stepId,identity.id,key,body.reason.trim(),decision,new Date().toISOString()).run(); }
+      catch { const concurrent = await env.DB.prepare("SELECT project_id,step_id,reason,decision FROM orchestration_reviews WHERE actor=? AND request_key=?").bind(identity.id,key).first<{ project_id:string; step_id:string|null; reason:string; decision:string }>();
+        if (concurrent && concurrent.project_id === projectId && concurrent.step_id === stepId && concurrent.reason === body.reason.trim() && concurrent.decision === decision) return json({ ...(await detail(env,projectId))!, replayed:true });
+        return json({ error: "Review is not available or key conflicts" },409); }
+      ctx.waitUntil(processProject(env,projectId).catch(() => console.error("Project recovery is pending")));
+      return json({ ...(await detail(env,projectId))!, replayed:false });
+    }
+    return json({ error: "Method not allowed" },405);
+  } catch { return json({ error: "Project service is unavailable" },503); }
+}

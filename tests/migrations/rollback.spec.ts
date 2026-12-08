@@ -1,0 +1,127 @@
+import { applyD1Migrations, env } from "cloudflare:test";
+import type { D1Migration } from "@cloudflare/vitest-plugin";
+import { beforeEach, describe, expect, it } from "vitest";
+const bindings = env as unknown as { DB: D1Database; TEST_MIGRATIONS: D1Migration[]; TEST_ROLLBACKS: Record<string, string> };
+beforeEach(async () => { await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS); });
+const exists = async (name: string) => !!await bindings.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").bind(name).first();
+describe("guarded D1 rollbacks", () => {
+  it("refuses to discard seller submissions and review history", async () => {
+    await bindings.DB.prepare("INSERT INTO customer_accounts(id,identity_subject,name) VALUES('rollback-seller','rollback-subject','Seller')").run();
+    await bindings.DB.prepare(`INSERT INTO marketplace_seller_submissions(id,customer_id,request_key,request_hash,title,summary,category,price_minor,currency,file_name,file_bytes,content_sha256,content_base64,rights_confirmed)
+      VALUES('rollback-submission','rollback-seller','request-key','hash','Title','Summary','art',0,'USD','test.txt',1,'hash','eA==',1)`).run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0036_marketplace_seller_submissions"]!)).rejects.toThrow(/CHECK/);
+    expect(await bindings.DB.prepare("SELECT id FROM marketplace_seller_submissions WHERE id='rollback-submission'").first()).not.toBeNull();
+    await bindings.DB.prepare("DELETE FROM marketplace_seller_submission_events WHERE submission_id='rollback-submission'").run();
+    await bindings.DB.prepare("DELETE FROM marketplace_seller_submissions WHERE id='rollback-submission'").run();
+    await bindings.DB.prepare("DELETE FROM customer_accounts WHERE id='rollback-seller'").run();
+  });
+  it("refuses to discard ICV registrations or audit history", async () => {
+    const now = new Date().toISOString();
+    await bindings.DB.prepare("INSERT INTO icv_registry(id,name,role,domain,status,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+      .bind("icv-rollback", "Test", "research", "global", "inactive", "governor", now, now).run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0024_icv_registry_foundation"]!)).rejects.toThrow(/CHECK/);
+    expect(await exists("icv_registry")).toBe(true);
+    expect((await bindings.DB.prepare("SELECT COUNT(*) AS count FROM icv_lifecycle_events").first<{ count: number }>())?.count).toBe(1);
+    await bindings.DB.prepare("DELETE FROM icv_lifecycle_events WHERE icv_id=?").bind("icv-rollback").run();
+    await bindings.DB.prepare("DELETE FROM icv_registry WHERE id=?").bind("icv-rollback").run();
+    await bindings.DB.prepare("INSERT INTO security_audit(id,event_type,created_at) VALUES(?,?,?)").bind("audit-test", "auth_failure", now).run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0022_security_audit"]!)).rejects.toThrow(/CHECK/);
+    expect((await bindings.DB.prepare("SELECT COUNT(*) AS count FROM security_audit").first<{ count: number }>())?.count).toBe(1);
+    await bindings.DB.prepare("DELETE FROM security_audit WHERE id=?").bind("audit-test").run();
+    await bindings.DB.prepare(`INSERT INTO workflows(workflow_id,name,module_name,status,progress,correlation_id,created_by,created_at,updated_at,updated_by,revision,payload)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).bind("wf-rollback", "Test", "test", "draft", 0, "corr", "governor", now, now, "governor", 1, "{}").run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0021_workflow_history"]!)).rejects.toThrow(/CHECK/);
+    expect((await bindings.DB.prepare("SELECT COUNT(*) AS count FROM workflow_history").first<{ count: number }>())?.count).toBe(1);
+    await bindings.DB.prepare("DELETE FROM workflow_history WHERE workflow_id=?").bind("wf-rollback").run();
+    await bindings.DB.prepare("DELETE FROM workflows WHERE workflow_id=?").bind("wf-rollback").run();
+  });
+  it("removes empty new tables in reverse migration order", async () => {
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0041_chess_reviews"]!);
+    expect(await exists("chess_reviews")).toBe(false);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0040_project_factory_handoff"]!);
+    expect(await exists("project_factory_handoffs")).toBe(false);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0036_marketplace_seller_submissions"]!);
+    expect(await exists("marketplace_seller_submissions")).toBe(false);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0035_project_icv_executor"]!);
+    expect(await exists("project_icv_operations")).toBe(false);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0034_project_orchestration"]!);
+    expect(await exists("orchestration_projects")).toBe(false);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0033_research_startup"]!);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0032_research_execution_leases"]!);
+    const leaseColumns = await bindings.DB.prepare("PRAGMA table_info(research_executions)").all<{ name: string }>();
+    expect(leaseColumns.results.map((column) => column.name)).not.toContain("lease_owner");
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0031_research_orchestration"]!);
+    expect(await exists("research_orchestration_jobs")).toBe(false);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0030_runtime_observability"]!);
+    expect(await exists("runtime_event_metadata")).toBe(false);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0029_capability_registry"]!);
+    expect(await exists("capability_registry")).toBe(false);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0028_staff_sessions"]!);
+    for (const table of ["staff_sessions", "staff_refresh_tokens", "staff_refresh_rotations", "staff_refresh_replays", "staff_revocations", "staff_login_attempts"]) expect(await exists(table)).toBe(false);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0027_demonstration_completion"]!);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0026_research_runtime"]!);
+    for (const table of ["research_resolutions", "research_acceptances", "research_assignment_slots", "research_executions", "workflow_results", "research_runtime_events"]) expect(await exists(table)).toBe(false);
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0025_icv_metadata_audit"]!);
+    expect(await bindings.DB.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name='icv_registry_metadata_audit'").first()).toBeNull();
+    for (const [migration, tables] of [
+      ["0024_icv_registry_foundation", ["icv_registry", "icv_lifecycle_events", "icv_assignments"]],
+      ["0023_security_escalation_archive", ["security_escalations", "workflow_history_archive"]],
+      ["0022_security_audit", ["security_alerts", "security_audit", "authorization_audit"]],
+      ["0021_workflow_history", ["workflow_history", "workflows"]],
+    ] as const) {
+      for (const table of tables) expect(await exists(table)).toBe(true);
+      await bindings.DB.exec(bindings.TEST_ROLLBACKS[migration]!);
+      for (const table of tables) expect(await exists(table)).toBe(false);
+    }
+    await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS);
+    const restoredColumns = await bindings.DB.prepare("PRAGMA table_info(research_executions)").all<{ name: string }>();
+    expect(restoredColumns.results.map((column) => column.name)).toContain("lease_owner");
+    for (const table of ["icv_registry", "icv_lifecycle_events", "icv_assignments", "security_escalations", "workflow_history_archive", "security_audit", "workflow_history", "research_resolutions", "research_acceptances", "research_assignment_slots", "research_executions", "workflow_results", "research_runtime_events", "runtime_event_metadata", "research_orchestration_jobs", "orchestration_projects", "orchestration_steps", "orchestration_dependencies", "orchestration_results", "orchestration_reviews", "orchestration_events", "orchestration_starts", "orchestration_cancellations", "orchestration_retries", "project_icv_operations", "project_factory_handoffs", "chess_reviews"]) expect(await exists(table)).toBe(true);
+    for (const view of ["runtime_assignments", "runtime_results", "runtime_events"]) {
+      expect(await bindings.DB.prepare("SELECT name FROM sqlite_master WHERE type='view' AND name=?").bind(view).first()).not.toBeNull();
+    }
+  });
+
+  it("refuses to discard persisted project records", async () => {
+    const now = new Date().toISOString();
+    await bindings.DB.prepare(`INSERT INTO orchestration_projects(id,name,module,status,actor,correlation_id,request_key,request_hash,created_at,updated_at)
+      VALUES('project-rollback','Test','max-sport','queued','governor','correlation','project-key','hash',?,?)`).bind(now,now).run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0034_project_orchestration"]!)).rejects.toThrow(/CHECK/);
+    expect(await exists("orchestration_projects")).toBe(true);
+    expect(await bindings.DB.prepare("SELECT id FROM orchestration_projects WHERE id='project-rollback'").first()).not.toBeNull();
+  });
+  it("refuses to discard research runtime events", async () => {
+    const now = new Date().toISOString();
+    await bindings.DB.prepare(`INSERT INTO workflows(workflow_id,name,module_name,status,progress,correlation_id,created_by,created_at,updated_at,updated_by,revision,payload)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).bind("runtime-rollback", "Test research", "max-sport", "draft", 0, "corr", "governor", now, now, "governor", 1, '{"type":"research"}').run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0026_research_runtime"]!)).rejects.toThrow(/CHECK/);
+    expect(await exists("research_runtime_events")).toBe(true);
+    expect((await bindings.DB.prepare("SELECT COUNT(*) AS count FROM research_runtime_events WHERE workflow_id=?").bind("runtime-rollback").first<{ count: number }>())?.count).toBe(1);
+  });
+  it("refuses to discard workflow idempotency records", async () => {
+    const now = new Date().toISOString();
+    await bindings.DB.prepare(`INSERT INTO workflows(workflow_id,name,module_name,status,progress,correlation_id,created_by,created_at,updated_at,updated_by,revision,payload,request_id,request_hash)
+      VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?)`).bind("keyed-report", "Report", "max-sport", "draft", 0, "corr", "governor", now, now, "governor", "{}", "synthetic-key", "hash").run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0026_research_runtime"]!)).rejects.toThrow(/CHECK/);
+    expect(await bindings.DB.prepare("SELECT request_id FROM workflows WHERE workflow_id='keyed-report'").first()).toEqual({ request_id: "synthetic-key" });
+  });
+  it("refuses to discard active staff sessions", async () => {
+    const now = Date.now();
+    await bindings.DB.prepare("INSERT INTO staff_sessions(id,user_id,role,created_at,expires_at) VALUES(?,?,?,?,?)")
+      .bind("synthetic-session", "governor", "Governor", now, now + 60000).run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0028_staff_sessions"]!)).rejects.toThrow(/CHECK/);
+    expect(await bindings.DB.prepare("SELECT id FROM staff_sessions WHERE id='synthetic-session'").first()).not.toBeNull();
+  });
+
+  it("refuses to discard a persisted orchestration job", async () => {
+    const now = new Date().toISOString();
+    await bindings.DB.prepare(`INSERT INTO workflows(workflow_id,name,module_name,status,progress,correlation_id,created_by,created_at,updated_at,updated_by,revision,payload)
+      VALUES(?,?,?,?,?,?,?,?,?,?,1,?)`).bind("orchestration-rollback", "Test research", "max-sport", "queued", 0, "correlation", "governor", now, now, "governor", '{"type":"research"}').run();
+    await bindings.DB.prepare(`INSERT INTO research_orchestration_jobs(id,workflow_id,actor,request_key,status,stage,next_attempt_at,created_at,updated_at)
+      VALUES(?,?,?,?,'pending','resolve',?,?,?)`).bind("job-rollback", "orchestration-rollback", "governor", "request-key", now, now, now).run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0033_research_startup"]!)).rejects.toThrow(/CHECK/);
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0031_research_orchestration"]!)).rejects.toThrow(/CHECK/);
+    expect(await bindings.DB.prepare("SELECT id FROM research_orchestration_jobs WHERE id='job-rollback'").first()).not.toBeNull();
+  });
+
+});

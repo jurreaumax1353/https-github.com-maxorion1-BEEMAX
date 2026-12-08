@@ -1,6 +1,16 @@
 import { substrateApi } from "../substrate-api";
 import { universeApi } from "../universe-api";
 import { staffIdentity } from "../access";
+import { sellerReviewApi } from "../marketplace-seller";
+import { declaredRegistries, routeEcosystemRequest } from "./ecosystem-routing.js";
+import { workflowsApi } from "./workflows.js";
+import { icvRegistryApi } from "./icv-registry.js";
+import { securityApi } from "./security.js";
+import { projectsApi } from "./projects.js";
+import { researchRuntimeApi } from "./research-runtime.js";
+import { maxSimApi } from "../max-sim.js";
+import { sportsObservationsApi } from "../sports-observations.js";
+import { proofWorldsApi } from "../proof-worlds.js";
 import type { Env } from "../types";
 
 import {
@@ -12,8 +22,39 @@ import {
 const stages = [...lifecycle, "Validation", "Live", "Archived"];
 const json = (value: unknown, status = 200) => Response.json(value, { status });
 
-export async function routeApi(request: Request, env: Env): Promise<Response> {
+export async function routeApi(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const path = new URL(request.url).pathname;
+  const proofWorld = await proofWorldsApi(request, env);
+  if (proofWorld) return proofWorld;
+  const sportsObservations = await sportsObservationsApi(request, env);
+  if (sportsObservations) return sportsObservations;
+  const simulation = await maxSimApi(request, env);
+  if (simulation) return simulation;
+  const sellerReview = await sellerReviewApi(request, env);
+  if (sellerReview) return sellerReview;
+  const security = await securityApi(request, env);
+  if (security) return security;
+  const registry = await icvRegistryApi(request, env);
+  if (registry) return registry;
+  const projects = await projectsApi(request, env, ctx);
+  if (projects) return projects;
+  const runtime = await researchRuntimeApi(request, env, ctx);
+  if (runtime) return runtime;
+  const workflows = await workflowsApi(request, env, ctx);
+  if (workflows) return workflows;
+  if (path === "/api/registries") {
+    if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
+    const identity = await staffIdentity(request, env);
+    if (!identity) return json({ error: "Staff sign-in required" }, 401);
+    if (identity.role !== "Governor") return json({ error: "Governor permission required" }, 403);
+    return json(declaredRegistries());
+  }
+  if (path === "/api/router") {
+    if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+    const identity = await staffIdentity(request, env);
+    if (!identity) return json({ error: "Staff sign-in required" }, 401);
+    return routeEcosystemRequest(request, identity);
+  }
   const substrate = await substrateApi(request, env);
   if (substrate) return substrate;
   const universe = await universeApi(request, env);

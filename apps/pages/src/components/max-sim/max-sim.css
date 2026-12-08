@@ -1,4 +1,20 @@
  .max-sim-search { margin-bottom: 20px; }
+.scenario-lab { margin-bottom: 20px; }
+.scenario-lab__heading { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.scenario-lab__heading h2 { margin: 5px 0; }
+.scenario-lab__heading p, .scenario-lab__note { color: #526074; line-height: 1.5; }
+.scenario-lab__badge { flex: none; color: #506a7e; background: #edf4f8; border-radius: 5px; padding: 7px 9px; font-size: 10px; letter-spacing: .05em; }
+.scenario-lab__inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin: 20px 0; }
+.scenario-lab__inputs label { display: grid; gap: 7px; color: #4c5b6b; font-size: 13px; }
+.scenario-lab__inputs input { width: 100%; border: 1px solid #cbd8e3; border-radius: 5px; padding: 10px; }
+.scenario-lab__results { margin-top: 22px; padding: 18px; border-radius: 8px; background: #f4f8fa; }
+.scenario-lab__results h3 { margin: 0; }
+.scenario-lab__results p { color: #526074; font-size: 13px; }
+.scenario-lab__option { margin-top: 14px; }
+.scenario-lab__option > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 13px; }
+.scenario-lab__option meter { width: 100%; height: 18px; }
+.scenario-lab__note { margin: 20px 0 0; font-size: 12px; }
+@media (max-width: 600px) { .scenario-lab__heading { flex-direction: column; } }
 .max-sim-search form { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }
 .max-sim-search label { display: grid; gap: 7px; color: #6f819d; font-size: 12px; }
 .max-sim-search input { min-width: min(360px, 70vw); border: 1px solid #dce3f0; border-radius: 5px; padding: 11px 12px; }

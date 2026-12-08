@@ -2,11 +2,15 @@ import { useState } from "react";
 import { api } from "../api/client";
 import { AsyncState } from "../components/AsyncState";
 import { MaxSimTree } from "../components/max-sim/MaxSimTree";
+import { ScenarioLab } from "../components/max-sim/ScenarioLab";
+import { useGovernor } from "../layouts/GovernorLayout";
+import { isString, useTabDraft } from "../hooks/useTabDraft";
 import type { MaxSimResponse } from "../types/maxSim";
 import "../components/max-sim/max-sim.css";
 
-export default function MaxSim() {
-  const [gameId, setGameId] = useState("");
+export default function MaxSim({ embedded = false }: { embedded?: boolean }) {
+  const { actorId } = useGovernor();
+  const [gameId, setGameId, gameIdFailed] = useTabDraft(`staff:${actorId}`, "max-sim-game-id", "", isString);
   const [submittedGameId, setSubmittedGameId] = useState("");
   const [state, setState] = useState<{ data?: MaxSimResponse; loading: boolean; error?: string }>({ loading: false });
 
@@ -30,17 +34,21 @@ export default function MaxSim() {
     <>
       <div className="page-heading">
         <div>
-          <div className="eyebrow">MAX SIM · RECORDED EVIDENCE</div>
-          <h1>Scenario branches<span className="title-dot">.</span></h1>
-          <p>View the latest completed scenario tree stored for a game. No live feed or prediction is implied.</p>
+          <div className="eyebrow">MAX SIM · SCENARIO LAB</div>
+          {embedded ? <h2>Scenario branches<span className="title-dot">.</span></h2> : <h1>Scenario branches<span className="title-dot">.</span></h1>}
+          <p>Explore a what-if comparison or view a recorded scenario tree for a game.</p>
         </div>
       </div>
+      <ScenarioLab />
       <section className="panel max-sim-search">
+        <h2>Recorded game scenarios</h2>
+        <p>View the latest completed scenario tree stored for a game. No live feed or prediction is implied.</p>
         <form onSubmit={(event) => { event.preventDefault(); void load(gameId); }}>
           <label htmlFor="max-sim-game">Game ID</label>
           <input id="max-sim-game" value={gameId} maxLength={120} onChange={(event) => setGameId(event.target.value)} placeholder="Enter a game ID" />
           <button className="primary" disabled={state.loading || !gameId.trim()}>{state.loading ? "Loading…" : "Load latest completed run"}</button>
         </form>
+        {gameIdFailed && <p role="alert">Draft recovery is unavailable in this browser.</p>}
       </section>
       <AsyncState {...state} retry={() => { if (submittedGameId) void load(submittedGameId); }} />
       {state.data?.run && (

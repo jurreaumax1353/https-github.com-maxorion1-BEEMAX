@@ -1,12 +1,15 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { api, setStaffToken } from "../api/client";
-type Role = "Governor" | "Admin" | "Operator" | "Read Only";
+import { api, revokeStaffSession, setStaffSession, setStaffToken, type ApiError } from "../api/client";
+import type { StaffRole as Role } from "../security/RolePolicy";
 const GovernorContext = createContext({
   token: "",
+  actorId: "",
   role: "Read Only" as Role,
   setToken: (_value: string) => {},
 });
 export function GovernorLayout({ children }: { children: React.ReactNode }) {
+  const disablePortalLogin =
+    import.meta.env.VITE_DISABLE_PORTAL_LOGIN === "true" || import.meta.env.DEV;
   const [session, setSession] = useState<{
     token: string;
     id: string;
@@ -15,42 +18,60 @@ export function GovernorLayout({ children }: { children: React.ReactNode }) {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const disablePortalLogin =
-    import.meta.env.VITE_DISABLE_PORTAL_LOGIN === "true" || import.meta.env.DEV;
+  const [initialising, setInitialising] = useState(disablePortalLogin);
 
   useEffect(() => {
     if (disablePortalLogin) {
       setSession({ token: "dev-bypass", id: "dev-bypass", role: "Governor" });
       setStaffToken("dev-bypass");
+      setInitialising(false);
     }
   }, [disablePortalLogin]);
 
-  function signOut() {
+  function clearSession() {
     setStaffToken("");
     setSession(null);
   }
+  async function signOut() {
+    setBusy(true); setError("");
+    try { await revokeStaffSession(); clearSession(); }
+    catch (cause) { setError(cause instanceof Error ? `Unable to sign out: ${cause.message}` : "Unable to sign out."); }
+    finally { setBusy(false); }
+  }
   useEffect(() => {
-    window.addEventListener("portal-session-expired", signOut);
-    return () => window.removeEventListener("portal-session-expired", signOut);
+    const refreshed = (event: Event) => {
+      const token = (event as CustomEvent<{ token: string }>).detail?.token;
+      if (token) setSession((current) => current ? { ...current, token } : current);
+    };
+    window.addEventListener("portal-session-expired", clearSession);
+    window.addEventListener("portal-session-refreshed", refreshed);
+    return () => { window.removeEventListener("portal-session-expired", clearSession); window.removeEventListener("portal-session-refreshed", refreshed); };
   }, []);
   async function signIn(token: string) {
     setBusy(true);
     setError("");
     try {
-      const identity = await api<{ id: string; role: Role }>("/api/session", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      setStaffToken(token);
-      setSession({ ...identity, token });
+      let sessionToken = token;
+      try {
+        const issued = await api<{ accessToken: string; refreshToken: string; sessionId: string; expiresIn: number }>("/api/auth/login", { method: "POST", body: JSON.stringify({ credential: token }) });
+        if (typeof issued.accessToken !== "string" || typeof issued.refreshToken !== "string" || typeof issued.sessionId !== "string" || typeof issued.expiresIn !== "number" || issued.expiresIn <= 0) throw new Error("Invalid staff session response");
+        setStaffSession(issued.accessToken, issued.refreshToken, issued.sessionId, issued.expiresIn);
+        sessionToken = issued.accessToken;
+      } catch (cause) {
+        if ((cause as ApiError).code !== "AUTH_NOT_CONFIGURED") throw cause;
+        setStaffToken(token);
+      }
+      const identity = await api<{ id: string; role: Role }>("/api/session");
+      setSession({ ...identity, token: sessionToken });
       setDraft("");
     } catch (e) {
-      signOut();
+      clearSession();
       setError(e instanceof Error ? e.message : "Sign-in failed");
     } finally {
       setBusy(false);
     }
   }
-  if (disablePortalLogin && !session) return <>{children}</>;
+  if (initialising) return <p role="status">Opening workspace…</p>;
   if (!session)
     return (
       <main className="portal-login">
@@ -69,7 +90,8 @@ export function GovernorLayout({ children }: { children: React.ReactNode }) {
       </main>
     );
   return (
-    <GovernorContext.Provider value={{ token: session.token, role: session.role, setToken: (token) => { if (token) void signIn(token); else signOut(); } }}>
+    <GovernorContext.Provider value={{ token: session.token, actorId: session.id, role: session.role, setToken: (token) => { if (token) void signIn(token); else void signOut(); } }}>
+      {error && <p className="notice error" role="alert">{error}</p>}
       {children}
     </GovernorContext.Provider>
   );

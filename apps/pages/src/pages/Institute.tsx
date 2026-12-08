@@ -7,6 +7,7 @@ import { useApi } from "../hooks/useApi";
 import { AsyncState } from "../components/AsyncState";
 import { RefreshControl } from "../components/RefreshControl";
 import { useGovernor } from "../layouts/GovernorLayout";
+import { isString, isStringMap, useTabDraft } from "../hooks/useTabDraft";
 import {
   registries,
   divisions,
@@ -57,9 +58,11 @@ interface Review {
 const loadOverview = (signal?: AbortSignal) =>
   api<Overview>("/api/uss/overview", { signal });
 export default function Institute() {
-  const governor = useGovernor().role === "Governor";
+  const { role, actorId } = useGovernor();
+  const governor = role === "Governor";
+  const scope = `staff:${actorId}`;
   const overview = useApi(loadOverview);
-  const [registry, setRegistry] = useState<string>("research");
+  const [registry, setRegistry, registryFailed] = useTabDraft(scope, "institute-registry", "research", isString);
   const load = useCallback(
     (signal?: AbortSignal) =>
       api<(Revision & { decision: string })[]>(
@@ -73,15 +76,18 @@ export default function Institute() {
   const [history, setHistory] = useState<unknown>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [reason, setReason] = useState("");
+  const [reasons, setReasons, reasonsFailed] = useTabDraft<Record<string, string>>(scope, "institute-decision-reasons", {}, isStringMap);
+  const reason = selected ? reasons[`${selected.id}:${selected.version}`] ?? "" : "";
+  const setReason = (value: string) => { if (selected) setReasons(current => ({ ...current, [`${selected.id}:${selected.version}`]: value })); };
   const [review, setReview] = useState<Review | null>(null);
-  const [title, setTitle] = useState(""),
-    [owner, setOwner] = useState(""),
-    [division, setDivision] = useState<string>(divisions[0]),
-    [statement, setStatement] = useState("");
-  const [charter, setCharter] = useState<Record<string, string>>({}),
-    [lawLayer, setLawLayer] = useState<string>(lawLayers[0]);
-  const [parent, setParent] = useState("");
+  const [title, setTitle, titleFailed] = useTabDraft(scope, "institute-title", "", isString),
+    [owner, setOwner, ownerFailed] = useTabDraft(scope, "institute-owner", "", isString),
+    [division, setDivision, divisionFailed] = useTabDraft<string>(scope, "institute-division", divisions[0], isString),
+    [statement, setStatement, statementFailed] = useTabDraft(scope, "institute-statement", "", isString);
+  const isCharter = (value: unknown): value is Record<string, string> => !!value && typeof value === "object" && !Array.isArray(value) && Object.values(value).every(v => typeof v === "string");
+  const [charter, setCharter, charterFailed] = useTabDraft<Record<string, string>>(scope, "institute-charter", {}, isCharter),
+    [lawLayer, setLawLayer, lawFailed] = useTabDraft<string>(scope, "institute-law", lawLayers[0], isString);
+  const [parent, setParent, parentFailed] = useTabDraft(scope, "institute-parent", "", isString);
   const refresh = () => {
     records.reload();
     overview.reload();
@@ -123,6 +129,7 @@ export default function Institute() {
         <RefreshControl {...overview} />
       </div>
       <AsyncState {...overview} retry={overview.reload} />
+      {(registryFailed || titleFailed || ownerFailed || divisionFailed || statementFailed || charterFailed || lawFailed || parentFailed) && <p role="alert">Draft recovery is unavailable in this browser.</p>}
       <section className="universe-divisions">
         {overview.data?.authority.map((a) => (
           <article className="panel" key={a}>
@@ -462,6 +469,7 @@ export default function Institute() {
       {governor && registry === "simulation" && (
         <SimulationRegistration onChange={refresh} />
       )}
+      {reasonsFailed && <p role="alert">Draft recovery is unavailable in this browser.</p>}
       <SubstrateRecovery selected={selected} onChange={refresh} />
       <section className="panel">
         <h2>Provider operations</h2>
