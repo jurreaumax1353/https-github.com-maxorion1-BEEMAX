@@ -1,0 +1,16 @@
+import { useOracle } from "../../hooks/useSports";
+import { AsyncState } from "../../components/AsyncState";
+export default function MissionControl() {
+  const state = useOracle();
+  const snapshot = state.data as ({ generatedAt?: string; systemHealth?: string; simulations?: { totalSimulations?: number; recentSimulations24h?: number; averageRuns?: number }; predictions?: { totalPredictions?: number; totalVersions?: number; pendingUnsettledGames?: number }; providers?: Array<{ leagueCode: string; status: string; gamesCount: number; teamsCount: number; injuriesCount: number }>; icvActivity?: Array<{ icv: string; route: string; status: string }> } | undefined);
+  return <>
+    <div className="page-heading"><div><div className="eyebrow">MAX-SPORTS / OPERATIONS</div><h1>Mission control<span className="title-dot">.</span></h1><p>Sports API and D1 catalog telemetry from the existing Worker.</p></div></div>
+    <AsyncState {...state} retry={state.reload} />
+    {snapshot && <>
+      <section className="panel sports-health"><div><span className="eyebrow">SYSTEM HEALTH</span><h2><span className={`badge ${snapshot.systemHealth === "healthy" ? "live" : snapshot.systemHealth === "degraded" ? "ready" : ""}`}>{snapshot.systemHealth ?? "unknown"}</span></h2></div><p>Generated {snapshot.generatedAt ? new Date(snapshot.generatedAt).toLocaleString() : "—"}</p></section>
+      <section className="metrics"><article className="metric"><span className="metric-top">Simulations</span><strong>{snapshot.simulations?.totalSimulations ?? 0}</strong><span className="metric-detail">{snapshot.simulations?.recentSimulations24h ?? 0} in 24h</span></article><article className="metric"><span className="metric-top">Predictions</span><strong>{snapshot.predictions?.totalPredictions ?? 0}</strong><span className="metric-detail">{snapshot.predictions?.totalVersions ?? 0} versions</span></article><article className="metric"><span className="metric-top">Unsettled games</span><strong>{snapshot.predictions?.pendingUnsettledGames ?? 0}</strong><span className="metric-detail">awaiting grading</span></article><article className="metric"><span className="metric-top">Average runs</span><strong>{snapshot.simulations?.averageRuns ?? 0}</strong><span className="metric-detail">per simulation</span></article></section>
+      <section className="panel table-wrap"><h2>Providers</h2><table><thead><tr><th>League</th><th>State</th><th>Games</th><th>Teams</th><th>Injuries</th></tr></thead><tbody>{(snapshot.providers ?? []).map((provider) => <tr key={provider.leagueCode}><td>{provider.leagueCode}</td><td><span className={`badge ${provider.status === "healthy" ? "live" : provider.status === "degraded" ? "ready" : ""}`}>{provider.status}</span></td><td>{provider.gamesCount}</td><td>{provider.teamsCount}</td><td>{provider.injuriesCount}</td></tr>)}</tbody></table></section>
+      <section className="panel table-wrap sports-gap"><h2>ICV activity</h2><table><thead><tr><th>ICV</th><th>Route</th><th>Status</th></tr></thead><tbody>{(snapshot.icvActivity ?? []).map((item, index) => <tr key={`${item.icv}-${index}`}><td>{item.icv}</td><td>{item.route}</td><td><span className={`badge ${item.status === "healthy" ? "live" : ""}`}>{item.status}</span></td></tr>)}</tbody></table></section>
+    </>}
+  </>;
+}
