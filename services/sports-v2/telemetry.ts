@@ -43,6 +43,8 @@ interface RawAccuracyTelemetryRow {
   settled_at: string;
 }
 
+interface BaseAccuracyTelemetryRow extends Omit<RawAccuracyTelemetryRow, "spread_clv" | "total_clv" | "prob_clv"> {}
+
 export interface DriftThresholds {
   warningBrier: number;
   criticalBrier: number;
@@ -99,16 +101,61 @@ export function evaluateCalibrationDrift(
   return { severity, reasons };
 }
 
+const baseSelect = `SELECT game_id, model_version, predicted_home_win_prob, actual_home_score, actual_away_score,
+                           win_correct, brier_score, settled_at
+                    FROM sports_accuracy ORDER BY settled_at DESC LIMIT 500`;
+const clvSelect = `SELECT game_id, model_version, predicted_home_win_prob, actual_home_score, actual_away_score,
+                           win_correct, brier_score, spread_clv, total_clv, prob_clv, settled_at
+                    FROM sports_accuracy ORDER BY settled_at DESC LIMIT 500`;
+
+function isMissingClvColumns(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /no such column:\s*(spread_clv|total_clv|prob_clv)|has no column named\s+(spread_clv|total_clv|prob_clv)/i.test(message);
+}
+
+async function getAccuracyRows(db: D1Database): Promise<RawAccuracyTelemetryRow[]> {
+  // Prefer schema inspection so older deployed databases can be queried without making
+  // unsupported column references. Fall back to an error-checked query for adapters/mocks
+  // that do not implement PRAGMA table_info.
+  let knownColumns: Set<string> | null = null;
+  try {
+    const schema = await db.prepare("PRAGMA table_info(sports_accuracy)").all<{ name: string }>();
+    if (schema.results.some((column) => typeof column.name === "string")) {
+      knownColumns = new Set(schema.results.map((column) => column.name));
+    }
+  } catch {
+    // Some test doubles and non-SQLite D1-compatible adapters do not expose PRAGMA.
+  }
+
+  const hasAllClvColumns = knownColumns
+    ? ["spread_clv", "total_clv", "prob_clv"].every((name) => knownColumns!.has(name))
+    : null;
+
+  if (hasAllClvColumns === false) {
+    const base = await db.prepare(baseSelect).all<BaseAccuracyTelemetryRow>();
+    return base.results.map((row) => ({ ...row, spread_clv: null, total_clv: null, prob_clv: null }));
+  }
+
+  try {
+    const result = await db.prepare(clvSelect).all<RawAccuracyTelemetryRow>();
+    return result.results.map((row) => ({
+      ...row,
+      spread_clv: typeof row.spread_clv === "number" && Number.isFinite(row.spread_clv) ? row.spread_clv : null,
+      total_clv: typeof row.total_clv === "number" && Number.isFinite(row.total_clv) ? row.total_clv : null,
+      prob_clv: typeof row.prob_clv === "number" && Number.isFinite(row.prob_clv) ? row.prob_clv : null,
+    }));
+  } catch (error) {
+    if (!isMissingClvColumns(error)) throw error;
+    const base = await db.prepare(baseSelect).all<BaseAccuracyTelemetryRow>();
+    return base.results.map((row) => ({ ...row, spread_clv: null, total_clv: null, prob_clv: null }));
+  }
+}
+
 export async function buildMissionControlV2Telemetry(
   db: D1Database,
   thresholds: DriftThresholds = DEFAULT_DRIFT_THRESHOLDS,
 ): Promise<MissionControlV2Telemetry> {
-  const result = await db.prepare(
-    `SELECT game_id, model_version, predicted_home_win_prob, actual_home_score, actual_away_score,
-            win_correct, brier_score, spread_clv, total_clv, prob_clv, settled_at
-     FROM sports_accuracy ORDER BY settled_at DESC LIMIT 500`,
-  ).all<RawAccuracyTelemetryRow>();
-  const rows = result.results;
+  const rows = await getAccuracyRows(db);
   const groups = new Map<string, RawAccuracyTelemetryRow[]>();
   for (const row of rows) {
     const group = groups.get(row.model_version) ?? [];
@@ -133,12 +180,7 @@ export async function buildMissionControlV2Telemetry(
     }
     const avgSpreadClv = meanNullable(items.map((row) => row.spread_clv));
     const calibrationGap = Number(Math.abs(predictedSum / count - actualSum / count).toFixed(4));
-    const drift = evaluateCalibrationDrift({
-      settledCount: count,
-      avgBrierScore,
-      calibrationGap,
-      avgSpreadClv,
-    }, thresholds);
+    const drift = evaluateCalibrationDrift({ settledCount: count, avgBrierScore, calibrationGap, avgSpreadClv }, thresholds);
     leaderboard.push({
       modelVersion,
       settledCount: count,

@@ -6,4 +6,6 @@ applyTo: "tests/unit/sports/**/*"
 - Mission-control telemetry lives in `apps/worker/src/routes/sports.ts` and is exported through `sportsApi`; exercise the existing `/api/sports/mission-control` Worker request directly.
 - Keep test files discoverable by the root Vitest configuration and avoid adding test-only production abstractions.
 - Verify `runScheduledSportsJob` against unsettled final games with non-null scores and no settled `sports_accuracy` prediction-version rows; stub `globalThis.fetch` rather than making live network calls.
-- In `tests/unit/sports/accuracy-service.test.ts`, assert exact `brierScore`, `spreadError`, `spreadAccurate`, `totalError`, and `totalAccurate` values for both within-threshold and out-of-threshold margins/totals, and verify non-final or null-score games reject cleanly.
+- In `tests/unit/sports/accuracy-service.test.ts`, assert exact metrics inside and outside thresholds and ensure non-final or null-score games reject without writes.
+- Test live NFL/NBA adapters with stubbed fetch and injected sleep for 429 Retry-After recovery, rate-limit exhaustion, and validation failures before D1 writes.
+- Test `buildMissionControlV2Telemetry` against both pre- and post-CLV schemas, assert exact binary-outcome log-loss calculations, grouped CLV averages, and nominal/warning/critical drift thresholds.
