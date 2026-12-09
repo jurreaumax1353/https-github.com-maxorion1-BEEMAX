@@ -1,3 +1,4 @@
+import { runScheduledSportsJob } from "./scheduled.js";
 import { captureIntelligence } from "./universe-api.js";
 import { reconcileCompensation } from "./execution.js";
 import { protectPortal, auditAccess } from "./access.js";
@@ -34,7 +35,7 @@ async function withAuthorizationCode(request: Request, response: Response): Prom
   const body = await response.clone().json().catch(() => ({})) as { error?: unknown; code?: unknown; correlationId?: unknown };
   const message = typeof body.error === "string" ? body.error : "Access denied";
   const runtimePath = /^\/api\/(?:assignments|results|runtime\/(?:assignments|workflows))(?:\/|$)/.test(path) || /^\/api\/workflows\/[^/]+\/(?:resolve|complete)$/.test(path);
-  const code = response.status === 401 && typeof body.code === "string" && /^AUTH_00[1-4]$/.test(body.code) ? body.code : response.status === 401 ? "AUTH_001" : runtimePath ? "AUTHZ_001" : /^\/api\/workflows\/requeue\//.test(path) ? "AUTHZ_003" : "AUTHZ_002";
+  const code = response.status === 401 && typeof body.code === "string" && /^AUTH_00[1-4]$/.test(body.code) ? body.code : response.status === 401 ? "AUTH_001" : runtimePath ? "AUTHZ_001" : /^\/api\/(?:staff|admin|roles|policies|security|governor|integrations|providers|api-keys|keys|audit|approvals|deployments|icvs|registry|actions|projects|catalog|variables|assignments|results|simulations|runs|sessions|workflows|batches|products)(?:\/|$)/.test(path) ? "AUTHZ_002" : "AUTHZ_001";
   return Response.json({ ...body, code, message, correlationId: typeof body.correlationId === "string" ? body.correlationId : crypto.randomUUID() }, { status: response.status, headers: response.headers });
 }
 
@@ -55,6 +56,9 @@ export default {
     ctx.waitUntil(reconcileCompensation(env));
     if (Object.keys(escalationPolicies).length > 0) ctx.waitUntil(runEscalationWorker(new D1EscalationRepository(env.DB), escalationPolicies)
       .then((result) => { if (result.errors) console.error("Some security escalations failed", { count: result.errors }); }));
+    ctx.waitUntil(runScheduledSportsJob(_event.cron, env).then((result) => {
+      if (result.errors.length) console.error("MAX-SPORTS scheduled ingestion/settlement errors", result);
+    }).catch((error) => console.error("MAX-SPORTS scheduled job failed", error)));
     ctx.waitUntil((async () => {
       if (!env.FACTORY_ACTOR) return;
       const ideas = await env.DB.prepare(
@@ -83,36 +87,21 @@ export default {
       headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, Idempotency-Key");
       headers.set("Access-Control-Expose-Headers", "Idempotency-Replayed");
     }
-    if (origin && !allowed.includes(origin))
-      return Response.json({ error: "Origin not allowed" }, { status: 403, headers });
+    if (origin && !allowed.includes(origin)) return Response.json({ error: "Origin not allowed" }, { status: 403, headers });
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
-
     const staffAuth = await staffAuthApi(request, env);
-    if (staffAuth) {
-      headers.forEach((value, key) => staffAuth.headers.set(key, value));
-      return staffAuth;
-    }
-
+    if (staffAuth) { headers.forEach((value, key) => staffAuth.headers.set(key, value)); return staffAuth; }
     if (path === "/api/space/ws") {
       if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers });
       if (!env.INSTANT_SPACE) return Response.json({ error: "Spatial sync unavailable" }, { status: 503, headers });
-      if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
-        return new Response("Expected Upgrade: websocket", { status: 426, headers });
+      if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Expected Upgrade: websocket", { status: 426, headers });
       const objectId = env.INSTANT_SPACE.idFromName("portal-os1-spatial-space");
       return env.INSTANT_SPACE.get(objectId).fetch(request);
     }
-
     if ((path === "/healthz" || path === "/health") && request.method === "GET") {
       const runtime = createEdgeRuntime(env);
-      return Response.json({
-        status: runtime.adapters.list().every((adapter) => adapter.state === "CONNECTED") ? "CONNECTED" : "DEGRADED",
-        substrate: "Portal-OS1 Edge Runtime",
-        identityAnchor: "bba28add4f99bd9aae158f173168145d",
-        adapters: runtime.adapters.list().map(({ kind, id, state, identityAnchor }) => ({ kind, id, state, identityAnchor })),
-        simulation: { id: "portal-edge-health", version: "1.0.0", stepMs: 1000, replay: runtime.simulation.verifyReplay() },
-      }, { headers });
+      return Response.json({ status: runtime.adapters.list().every((adapter) => adapter.state === "CONNECTED") ? "CONNECTED" : "DEGRADED", substrate: "Portal-OS1 Edge Runtime", identityAnchor: "bba28add4f99bd9aae158f173168145d", adapters: runtime.adapters.list().map(({ kind, id, state, identityAnchor }) => ({ kind, id, state, identityAnchor })), simulation: { id: "portal-edge-health", version: "1.0.0", stepMs: 1000, replay: runtime.simulation.verifyReplay() } }, { headers });
     }
-
     try {
       const access = await protectPortal(request, env);
       if (access instanceof Response) {
@@ -123,7 +112,6 @@ export default {
         headers.forEach((value, key) => denial.headers.set(key, value));
         return denial;
       }
-
       if (isGatewayPath(path)) {
         const response = await gatewayApi(request, env);
         headers.forEach((value, key) => response.headers.set(key, value));
@@ -131,7 +119,6 @@ export default {
         if (response.status === 401 || response.status === 403) ctx.waitUntil(auditSecurityDenial(env, request, response.status).catch(() => console.error("Security audit write failed")));
         return response;
       }
-
       const telemetry = await telemetryStatsApi(request, env);
       if (telemetry) {
         ctx.waitUntil(auditAccess(env, request, access, telemetry.status));
@@ -139,61 +126,28 @@ export default {
         headers.forEach((value, key) => telemetry.headers.set(key, value));
         return telemetry;
       }
-
       if (path === "/api/stream/token") {
-        if (request.method !== "GET") {
-          const response = Response.json({ error: "Method not allowed" }, { status: 405, headers });
-          ctx.waitUntil(auditAccess(env, request, access, response.status));
-          return response;
-        }
-        if (access.role === "Automation") {
-          const response = Response.json({ error: "Staff sign-in required" }, { status: 403, headers });
-          ctx.waitUntil(auditAccess(env, request, null, response.status));
-          ctx.waitUntil(auditSecurityDenial(env, request, response.status).catch(() => console.error("Security audit write failed")));
-          return response;
-        }
-        const response = await streamTokenApi(env);
-        headers.forEach((value, key) => response.headers.set(key, value));
-        ctx.waitUntil(auditAccess(env, request, access, response.status));
-        return response;
+        if (request.method !== "GET") { const response = Response.json({ error: "Method not allowed" }, { status: 405, headers }); ctx.waitUntil(auditAccess(env, request, access, response.status)); return response; }
+        if (access.role === "Automation") { const response = Response.json({ error: "Staff sign-in required" }, { status: 403, headers }); ctx.waitUntil(auditAccess(env, request, null, response.status)); ctx.waitUntil(auditSecurityDenial(env, request, response.status).catch(() => console.error("Security audit write failed"))); return response; }
+        const response = await streamTokenApi(env); headers.forEach((value, key) => response.headers.set(key, value)); ctx.waitUntil(auditAccess(env, request, access, response.status)); return response;
       }
-
       if (path === "/sim/tick" && request.method === "POST") {
         const declaredLength = Number(request.headers.get("Content-Length") ?? 0);
         if (declaredLength > 65_536) return Response.json({ success: false, error: "Payload too large" }, { status: 413, headers });
         const body: unknown = await request.json();
-        if (!body || typeof body !== "object" || Array.isArray(body))
-          return Response.json({ success: false, error: "Expected a JSON object state" }, { status: 400, headers });
-        const tick = createEdgeRuntime(env).simulation.executeTick(body as Record<string, unknown>);
-        ctx.waitUntil(auditAccess(env, request, access, 200));
-        return Response.json({ success: true, tick }, { headers });
+        if (!body || typeof body !== "object" || Array.isArray(body)) return Response.json({ success: false, error: "Expected a JSON object state" }, { status: 400, headers });
+        const tick = createEdgeRuntime(env).simulation.executeTick(body as Record<string, unknown>); ctx.waitUntil(auditAccess(env, request, access, 200)); return Response.json({ success: true, tick }, { headers });
       }
-      if (path === "/sim/provenance" && request.method === "GET") {
-        return Response.json({ provenance: createEdgeRuntime(env).simulation.getReplayProvenance() }, { headers });
-      }
-
+      if (path === "/sim/provenance" && request.method === "GET") return Response.json({ provenance: createEdgeRuntime(env).simulation.getReplayProvenance() }, { headers });
       const bemaxConsole = path.startsWith("/api/bemax") ? await bemaxConsoleApi(request, env) : null;
-      const compat = bemaxConsole ?? (path.startsWith("/api/bemax") || path.startsWith("/api/providers") || path.startsWith("/api/governor") || path.startsWith("/api/uss")
-        ? await compatibilityApi(request, env) : null);
-      const upstream = path === "/api/session" ? Response.json(access)
-        : compat ?? (path.startsWith("/api/bemax")
-          ? (await bemaxApi(request, env)) ?? (await routeApi(request, env, ctx))
-          : !path.startsWith("/api/") || path.startsWith("/api/kernel/")
-            ? await kernel.fetch(request, env, ctx) : await routeApi(request, env, ctx));
+      const compat = bemaxConsole ?? (path.startsWith("/api/bemax") || path.startsWith("/api/providers") || path.startsWith("/api/governor") || path.startsWith("/api/uss") ? await compatibilityApi(request, env) : null);
+      const upstream = path === "/api/session" ? Response.json(access) : compat ?? (path.startsWith("/api/bemax") ? (await bemaxApi(request, env)) ?? (await routeApi(request, env, ctx)) : !path.startsWith("/api/") || path.startsWith("/api/kernel/") ? await kernel.fetch(request, env, ctx) : await routeApi(request, env, ctx));
       if (request.method !== "GET") ctx.waitUntil(auditAccess(env, request, access, upstream.status));
       if (upstream.status === 401 || upstream.status === 403) ctx.waitUntil(auditSecurityDenial(env, request, upstream.status).catch(() => console.error("Security audit write failed")));
-      const enriched = await withAuthorizationCode(request, upstream);
-      const response = new Response(enriched.body, enriched);
-      response.headers.delete("Access-Control-Allow-Origin");
-      headers.forEach((value, key) => response.headers.set(key, value));
-      return response;
+      const enriched = await withAuthorizationCode(request, upstream); const response = new Response(enriched.body, enriched); response.headers.delete("Access-Control-Allow-Origin"); headers.forEach((value, key) => response.headers.set(key, value)); return response;
     } catch (error) {
       const err = error instanceof Error ? error : new Error(String(error));
-      console.error("[portal-os1] worker request failure", {
-        method: request.method, url: request.url, bindingNames: Object.keys(env ?? {}),
-        message: err.message, stack: err.stack ?? "",
-        sql: typeof (error as any)?.cause === "object" && "sql" in ((error as any).cause ?? {}) ? String((error as any).cause.sql) : undefined,
-      });
+      console.error("[portal-os1] worker request failure", { method: request.method, url: request.url, bindingNames: Object.keys(env ?? {}), message: err.message, stack: err.stack ?? "", sql: typeof (error as any)?.cause === "object" && "sql" in ((error as any).cause ?? {}) ? String((error as any).cause.sql) : undefined });
       return Response.json({ error: "Portal data is unavailable" }, { status: 500, headers });
     }
   },
