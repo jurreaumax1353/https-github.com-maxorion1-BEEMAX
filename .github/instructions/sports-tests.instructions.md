@@ -9,3 +9,4 @@ applyTo: "tests/unit/sports/**/*"
 - In `tests/unit/sports/accuracy-service.test.ts`, assert exact metrics inside and outside thresholds and ensure non-final or null-score games reject without writes.
 - Test live NFL/NBA adapters with stubbed fetch and injected sleep for 429 Retry-After recovery, rate-limit exhaustion, and validation failures before D1 writes.
 - Test `buildMissionControlV2Telemetry` against both pre- and post-CLV schemas, assert exact binary-outcome log-loss calculations, grouped CLV averages, and nominal/warning/critical drift thresholds.
+- In `tests/unit/sports/v2-mlb-nhl.test.ts`, test raw and already-prefixed IDs for idempotent canonical prefixes, assert `SportsDataWriteRepository.prototype.upsert` receives normalized bundles, and verify deterministic seeded outputs for MLB `neg_binomial` and NHL `poisson` simulation profiles.
