@@ -1,15 +1,11 @@
-
-.sports-portal__nav { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 28px; padding:0 0 12px; border-bottom:1px solid #e3e8f0; }
-.sports-portal__nav a { display:inline-flex; align-items:center; padding:9px 13px; border:1px solid #e1e6ef; border-radius:6px; color:#697a94; background:#fff; font-size:11px; font-weight:600; }
-.sports-portal__nav a:hover { border-color:#829ef8; color:#4166ec; }
-.sports-portal__nav a.active { color:#4166ec; background:#eef2fd; border-color:#dbe4ff; }
-.sports-form { display:flex; align-items:end; flex-wrap:wrap; gap:12px; margin-top:18px; }
-.sports-form label { display:grid; gap:6px; color:#697a94; font-size:11px; font-weight:600; }
-.sports-form select,.sports-form input { min-width:190px; border:1px solid #dce3f0; border-radius:5px; padding:11px 12px; background:#fcfdff; color:#344253; font:inherit; }
-.sports-form button { min-height:40px; }
-.sports-gap { margin-top:24px; }
-.sports-health { display:flex; justify-content:space-between; align-items:center; gap:20px; margin-bottom:24px; }
-.sports-health h2 { margin-top:7px; }
-.sports-health p { margin:0; color:#8390a1; font-size:11px; }
-.sports-portal .panel > .notice { margin-top:18px; }
-@media (max-width:700px) { .sports-form { align-items:stretch; flex-direction:column; } .sports-form select,.sports-form input { width:100%; } .sports-health { align-items:flex-start; flex-direction:column; } }
+/* Multi-league filter controls */
+.sports-portal__league-filter { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+.sports-portal__league-tab {
+  display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.75rem;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: 999px;
+  background: color-mix(in srgb, currentColor 4%, transparent); color: inherit; font: inherit;
+  font-size: 0.82rem; font-weight: 600; cursor: pointer;
+}
+.sports-portal__league-tab:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
+.sports-portal__league-tab--active { border-color: #38bdf8; background: color-mix(in srgb, #38bdf8 16%, transparent); color: #38bdf8; }
+.sports-portal__league-count { padding: 0.05rem 0.4rem; border-radius: 999px; background: color-mix(in srgb, currentColor 10%, transparent); font-size: 0.72rem; font-variant-numeric: tabular-nums; }
