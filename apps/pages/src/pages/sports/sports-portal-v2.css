@@ -1,0 +1,39 @@
+/* v2 CLV and calibration drift BEM additions. */
+.sports-portal__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1rem;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  border-radius: 0.65rem;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+
+.sports-portal__panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.sports-portal__panel-title { margin: 0; font-size: 1rem; font-weight: 650; }
+.sports-portal__subtitle { margin: 0.25rem 0 0; font-size: 0.85rem; opacity: 0.72; }
+.sports-portal__clv-card {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+.sports-portal__clv-group { display: flex; flex-direction: column; gap: 0.25rem; }
+.sports-portal__clv-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.75; }
+.sports-portal__clv-values { font-variant-numeric: tabular-nums; }
+.sports-portal__metric--positive { color: #34d399; font-weight: 600; }
+.sports-portal__metric--negative { color: #f87171; font-weight: 600; }
+.sports-portal__drift-pill { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
+.sports-portal__drift-pill--nominal { background: color-mix(in srgb, #34d399 15%, transparent); color: #34d399; }
+.sports-portal__drift-pill--warning { background: color-mix(in srgb, #fbbf24 15%, transparent); color: #fbbf24; }
+.sports-portal__drift-pill--critical { background: color-mix(in srgb, #f87171 18%, transparent); color: #f87171; }
