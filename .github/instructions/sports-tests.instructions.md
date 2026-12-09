@@ -2,6 +2,11 @@
 applyTo: "tests/unit/sports/**/*"
 ---
 - Test NFL/NBA provider normalization by mocking the actual `SportsDataWriteRepository.upsert(bundle)` contract and reusing `SAMPLE_NFL_SEED_PAYLOAD` / `SAMPLE_NBA_SEED_PAYLOAD` from `services/sports-data/seed.ts`.
-- Assert the implemented league IDs, provider-normalized entity IDs, default fields, and one-bundle writer delegation; do not assume plural per-entity write methods that are not present in the repository.
-- Mission-control telemetry currently lives inside `apps/worker/src/routes/sports.ts` and is exported through `sportsApi`; exercise the existing `/api/sports/mission-control` Worker request directly. Do not import an unimplemented `sportsMissionControlRouter` or claim degraded/offline classification unless the Worker route actually implements it.
+- Assert implemented league IDs, provider-normalized entity IDs, default fields, and one-bundle writer delegation; do not assume plural per-entity write methods that are not implemented.
+- Mission-control telemetry lives in `apps/worker/src/routes/sports.ts` and is exported through `sportsApi`; exercise the existing `/api/sports/mission-control` Worker request directly.
 - Keep test files discoverable by the root Vitest configuration and avoid adding test-only production abstractions.
+- Verify `runScheduledSportsJob` against unsettled final games with non-null scores and no settled `sports_accuracy` prediction-version rows; stub `globalThis.fetch` rather than making live network calls.
+- In `tests/unit/sports/accuracy-service.test.ts`, assert exact metrics inside and outside thresholds and ensure non-final or null-score games reject without writes.
+- Test live NFL/NBA adapters with stubbed fetch and injected sleep for 429 Retry-After recovery, rate-limit exhaustion, and validation failures before D1 writes.
+- Test `buildMissionControlV2Telemetry` against both pre- and post-CLV schemas, assert exact binary-outcome log-loss calculations, grouped CLV averages, and nominal/warning/critical drift thresholds.
+- In `tests/unit/sports/v2-mlb-nhl.test.ts`, test raw and already-prefixed IDs for idempotent canonical prefixes, assert `SportsDataWriteRepository.prototype.upsert` receives normalized bundles, and verify deterministic seeded outputs for MLB `neg_binomial` and NHL `poisson` simulation profiles.

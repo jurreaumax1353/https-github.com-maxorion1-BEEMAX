@@ -56,6 +56,10 @@ export interface Env {
   CF_STREAM_VIDEO_UID?: string;
   CF_STREAM_CUSTOMER_CODE?: string;
   CF_STREAM_API_TOKEN?: string;
+  NFL_FEED_URL?: string;
+  NBA_FEED_URL?: string;
+  MLB_FEED_URL?: string;
+  NHL_FEED_URL?: string;
   ENV?: string;
   ENVIRONMENT?: string;
   DISABLE_PORTAL_LOGIN?: string;
