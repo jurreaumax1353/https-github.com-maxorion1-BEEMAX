@@ -45,6 +45,13 @@ interface RawAccuracyTelemetryRow {
 
 interface BaseAccuracyTelemetryRow extends Omit<RawAccuracyTelemetryRow, "spread_clv" | "total_clv" | "prob_clv"> {}
 
+/** Minimal D1 query surface used here, keeping telemetry type-checkable in browser workspaces too. */
+interface SportsTelemetryDatabase {
+  prepare(query: string): {
+    all<T>(): Promise<{ results: T[] }>;
+  };
+}
+
 export interface DriftThresholds {
   warningBrier: number;
   criticalBrier: number;
@@ -113,7 +120,7 @@ function isMissingClvColumns(error: unknown): boolean {
   return /no such column:\s*(spread_clv|total_clv|prob_clv)|has no column named\s+(spread_clv|total_clv|prob_clv)/i.test(message);
 }
 
-async function getAccuracyRows(db: D1Database): Promise<RawAccuracyTelemetryRow[]> {
+async function getAccuracyRows(db: SportsTelemetryDatabase): Promise<RawAccuracyTelemetryRow[]> {
   // Prefer schema inspection so older deployed databases can be queried without making
   // unsupported column references. Fall back to an error-checked query for adapters/mocks
   // that do not implement PRAGMA table_info.
@@ -152,7 +159,7 @@ async function getAccuracyRows(db: D1Database): Promise<RawAccuracyTelemetryRow[
 }
 
 export async function buildMissionControlV2Telemetry(
-  db: D1Database,
+  db: SportsTelemetryDatabase,
   thresholds: DriftThresholds = DEFAULT_DRIFT_THRESHOLDS,
 ): Promise<MissionControlV2Telemetry> {
   const rows = await getAccuracyRows(db);
